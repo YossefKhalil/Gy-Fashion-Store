@@ -1,0 +1,54 @@
+---
+import { site, getCopy } from "../data/site";
+import type { Lang } from "../data/products";
+
+interface Props {
+	lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = getCopy(lang);
+const homeHref = lang === "ar" ? "/" : "/en/";
+const whatsappHref = `https://wa.me/${site.whatsappNumber}?text=${encodeURIComponent(t.whatsappMessage)}`;
+---
+
+<footer class="site-footer" id="contact">
+	<div class="container">
+		<div class="footer-top">
+			<div class="footer-brand">
+				<p class="footer-brand__mark">GY</p>
+				<p class="footer-brand__tagline">{t.footer.tagline}</p>
+			</div>
+
+			<div class="footer-col">
+				<h3>{t.footer.explore}</h3>
+				<ul>
+					<li><a href={`${homeHref}#collection`}>{t.nav.collection}</a></li>
+					<li><a href={`${homeHref}#story`}>{t.nav.story}</a></li>
+					<li><a href={`${homeHref}#lookbook`}>{t.nav.lookbook}</a></li>
+				</ul>
+			</div>
+
+			<div class="footer-col">
+				<h3>{t.footer.contact}</h3>
+				<ul>
+					<li><a href={whatsappHref} target="_blank" rel="noopener">{t.footer.whatsapp}</a></li>
+					<li><span>{lang === "ar" ? "القاهرة، مصر" : "Cairo, Egypt"}</span></li>
+				</ul>
+			</div>
+
+			<div class="footer-col">
+				<h3>{t.footer.marketplaces}</h3>
+				<ul>
+					<li><a href={site.noonUrl} target="_blank" rel="noopener">noon</a></li>
+					<li><a href={site.amazonUrl} target="_blank" rel="noopener">Amazon.eg</a></li>
+				</ul>
+			</div>
+		</div>
+
+		<div class="footer-bottom">
+			<span>{t.footer.copyright}</span>
+			<span>{t.footer.made}</span>
+		</div>
+	</div>
+</footer>

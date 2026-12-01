@@ -1,0 +1,28 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import ProductPage from "../../../components/ProductPage.astro";
+import { products, getProduct } from "../../../data/products";
+
+export function getStaticPaths() {
+	return products.map((product) => ({
+		params: { slug: product.slug },
+		props: { product },
+	}));
+}
+
+const { product } = Astro.props;
+
+if (!getProduct(product.slug)) {
+	throw new Error(`Unknown product: ${product.slug}`);
+}
+---
+
+<BaseLayout
+	lang="en"
+	altHref={`/product/${product.slug}`}
+	title={`${product.name.en} — GY Fashion`}
+	description={product.description.en}
+	image={product.images[0]}
+>
+	<ProductPage product={product} lang="en" />
+</BaseLayout>

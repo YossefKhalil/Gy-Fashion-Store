@@ -1,0 +1,52 @@
+---
+import { site, getCopy } from "../data/site";
+import type { Lang } from "../data/products";
+
+interface Props {
+	lang: Lang;
+	altHref?: string;
+}
+
+const { lang, altHref } = Astro.props;
+const t = getCopy(lang);
+const homeHref = lang === "ar" ? "/" : "/en/";
+const prefix = lang === "ar" ? "" : "/en";
+const languageHref = altHref ?? (lang === "ar" ? "/en/" : "/");
+const whatsappHref = `https://wa.me/${site.whatsappNumber}?text=${encodeURIComponent(t.whatsappMessage)}`;
+---
+
+<div class="announcement">{t.announcement}</div>
+
+<header class="site-header">
+	<div class="container header-inner">
+		<a class="logo" href={homeHref} aria-label={lang === "ar" ? "GY Fashion — الرئيسية" : "GY Fashion — home"}>
+			<span class="logo__mark">GY</span>
+			<span class="logo__sub">Fashion</span>
+		</a>
+
+		<nav class="main-nav" aria-label={lang === "ar" ? "التنقل الرئيسي" : "Main navigation"}>
+			<a href={`${prefix}/#collection`}>{t.nav.collection}</a>
+			<a href={`${prefix}/#story`}>{t.nav.story}</a>
+			<a href={`${prefix}/#lookbook`}>{t.nav.lookbook}</a>
+			<a href={`${prefix}/#contact`}>{t.nav.contact}</a>
+		</nav>
+
+		<div class="header-actions">
+			<a class="header-shop" href={`${prefix}/#collection`}>{t.shop}</a>
+			<a class="lang-switch" href={languageHref} hreflang={lang === "ar" ? "en" : "ar"}>{t.langSwitch}</a>
+
+			<details class="nav-drawer">
+				<summary aria-label={lang === "ar" ? "القائمة" : "Menu"}>
+					<span class="nav-drawer__icon" aria-hidden="true"></span>
+				</summary>
+				<div class="nav-drawer__panel">
+					<a href={`${prefix}/#collection`}>{t.nav.collection}</a>
+					<a href={`${prefix}/#story`}>{t.nav.story}</a>
+					<a href={`${prefix}/#lookbook`}>{t.nav.lookbook}</a>
+					<a href={whatsappHref} target="_blank" rel="noopener">{t.nav.contact}</a>
+					<a href={languageHref}>{lang === "ar" ? "English" : "العربية"}</a>
+				</div>
+			</details>
+		</div>
+	</div>
+</header>

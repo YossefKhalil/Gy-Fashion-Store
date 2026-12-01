@@ -1,0 +1,73 @@
+---
+import "../styles/global.css";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { site, getCopy } from "../data/site";
+import type { Lang } from "../data/products";
+
+interface Props {
+	lang: Lang;
+	title?: string;
+	description?: string;
+	altHref?: string;
+	image?: string;
+	noindex?: boolean;
+}
+
+const {
+	lang,
+	title,
+	description,
+	altHref,
+	image = "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1600&q=85",
+	noindex = false,
+} = Astro.props;
+
+const t = getCopy(lang);
+const pageTitle = title ?? (lang === "ar" ? "GY Fashion — أناقة هادئة من القاهرة" : "GY Fashion — Quiet elegance from Cairo");
+const pageDescription =
+	description ??
+	(lang === "ar"
+		? "GY Fashion — قطع محدودة، مصنوعة بعناية في مصر. تسوّق عبر noon وأمازون مصر."
+		: "GY Fashion — limited pieces, made slowly in Egypt. Shop on noon and Amazon Egypt.");
+---
+
+<!doctype html>
+<html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{pageTitle}</title>
+		<meta name="description" content={pageDescription} />
+		{noindex && <meta name="robots" content="noindex, nofollow" />}
+		<link rel="canonical" href={new URL(Astro.url.pathname, Astro.site ?? "https://gyfashion.pages.dev").toString()} />
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content={site.name} />
+		<meta property="og:title" content={pageTitle} />
+		<meta property="og:description" content={pageDescription} />
+		<meta property="og:image" content={image} />
+		<meta property="og:locale" content={lang === "ar" ? "ar_EG" : "en_EG"} />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={pageTitle} />
+		<meta name="twitter:description" content={pageDescription} />
+		<meta name="twitter:image" content={image} />
+		<meta name="theme-color" content="#181613" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link rel="preconnect" href="https://images.unsplash.com" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="alternate" hreflang={lang === "ar" ? "en" : "ar"} href={altHref ?? (lang === "ar" ? "/en/" : "/")} />
+		<link rel="alternate" hreflang={lang} href={Astro.url.pathname} />
+	</head>
+	<body>
+		<a class="sr-only" href="#main">{lang === "ar" ? "تخطَّ إلى المحتوى" : "Skip to content"}</a>
+		<Header lang={lang} altHref={altHref} />
+		<main id="main">
+			<slot />
+		</main>
+		<Footer lang={lang} />
+		<WhatsAppFloat lang={lang} />
+	</body>
+</html>

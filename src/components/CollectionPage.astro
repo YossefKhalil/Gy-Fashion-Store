@@ -1,0 +1,24 @@
+---
+import ProductCard from "./ProductCard.astro";
+import { products, type Lang } from "../data/products";
+import { getCopy } from "../data/site";
+
+interface Props {
+	lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = getCopy(lang);
+---
+
+<section class="section collection-page">
+	<div class="container">
+		<p class="eyebrow">{t.collection.eyebrow}</p>
+		<h1 class="display section-title">{t.collection.title}</h1>
+		<p class="section-lede">{t.collection.lede}</p>
+
+		<div class="collection-grid collection-page__grid">
+			{products.map((product) => <ProductCard product={product} lang={lang} />)}
+		</div>
+	</div>
+</section>
