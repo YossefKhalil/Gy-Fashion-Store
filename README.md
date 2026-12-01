@@ -4,6 +4,8 @@ A bilingual (Arabic-first / English) brand storefront for **GY Fashion**, with a
 Supabase-backed product catalogue and a planned admin/PIM for syncing stock and
 price to **noon Egypt** and **Amazon.eg**.
 
+> **Project facts, decisions and research:** see [`PROJECT-FACTS.md`](./PROJECT-FACTS.md).
+
 The storefront does **not** take payments. Product pages link to the existing
 noon/Amazon listings.
 
