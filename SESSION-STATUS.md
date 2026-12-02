@@ -1,6 +1,6 @@
 # GY Fashion — Session Status Snapshot
 
-_Last updated: 2026-12-02 ~15:05 (admin/PIM at `/admin` for stock + price, mobile-first Arabic RTL; `MARKETPLACE-API.md` + `worker/` sync scaffold for noon + Amazon). Purpose: safe compaction. This file is the authoritative handoff for the current build session._
+_Last updated: 2026-12-02 ~15:35 (admin refined: manual per-platform stock by default with auto in More, auto price default, per-platform price option, floating save-all, 5s hold-to-confirm panic, simpler navbar; schema + Worker updated). Purpose: safe compaction. This file is the authoritative handoff for the current build session._
 
 ---
 
@@ -161,6 +161,19 @@ Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-vie
 - **`MARKETPLACE-API.md`** — researched integration spec (noon Partner API + Amazon SP-API): exact auth, endpoints, payloads and mapping. **`worker/`** — Cloudflare Worker scaffold: `src/noon.ts` (RS256 JWT → cookie, UpdateStock, BatchUpsertPricing, GetStock), `src/amazon.ts` (LWA token, `patchListingsItem` for `fulfillment_availability` and `purchasable_offer`, orders read), `src/index.ts` (cron claims `sync_jobs`, resolves target from `channel_quantities`/`variants.price`, writes back `variant_channels`), `wrangler.toml`, README. **`npx tsc --noEmit` passes**; not yet run against live credentials.
 - **Key API facts:** noon base `https://noon-api-gateway.noon.partners`, `User-Agent` required, `POST /identity/public/v1/api/login`, `POST /stock/v1/stock-update` (absolute qty), `POST /pricing/v1/pricing/upsert` (country `eg`). Amazon EU endpoint `https://sellingpartnerapi-eu.amazon.com`; Egypt marketplace id **`ARBP9OOSHTCHU`**; stock = merge `/attributes/fulfillment_availability`, price = merge `/attributes/purchasable_offer` with `currency EGP`, `audience ALL`. `patchListingsItem` is 5 rps.
 - **Dependency added:** `@supabase/supabase-js` (root). `.env` is still absent, so the site builds with the no-backend fallback. `dist/` is 13 pages.
+
+### 7-4. Admin refinement — manual per-platform, save-all, hold-to-panic (2026-12-02)
+
+- **Stock is manual per platform by default** (`settings.auto_stock = false`). Each size shows **two labelled steppers** — `نون` and `أمازون` — written to `variants.noon_qty` / `variants.amazon_qty`. The **auto** option lives in **المزيد** (`auto_stock = true`), where `channel_quantities` computes the priority mirror instead. Switching auto→manual seeds the manual columns from the current split (DB + local).
+- **Prices: auto is the default** (`settings.auto_price = true`) — one price field per product for both channels. Turning it off in **المزيد** seeds `noon_price` / `amazon_price` and shows two fields.
+- **Status pills removed** (متوفر / آخر قطعة / نفد) — they were noise next to the numbers. Availability is now read from the per-channel numbers; auto mode shows **readable brand chips** `نون 2` / `أمازون 2` (`.mirror`).
+- **"4 مقاسات" removed** everywhere.
+- **Admin navbar simplified**: logo + `لوحة التحكم` + a `خروج` pill. Subtitle, connection dot and status word removed.
+- **Floating save-all** (`.savebar`, fixed above the tabs): edits are **staged** locally, the bar shows `1 تغيير` / `N تغييرات` with **حفظ الكل** and **تجاهل**. Stock changes still write `inventory_ledger` (per channel too); price changes patch all variants of the product.
+- **Panic is now a 5-second hold-to-confirm button** (`[data-act="panic-hold"]`, `.hold`): pointerdown/keydown starts a `--p` progress fill over `HOLD_MS = 5000`; releasing early cancels; completing calls `set_panic`. It shows the active state and toggles it off with the same hold. Verified: `--p 0.52` mid-hold, flips at 5 s.
+- **Schema additions** in `supabase/schema.sql`: `variants.noon_qty`, `amazon_qty`, `noon_price`, `amazon_price`; `settings.auto_stock` (default false), `settings.auto_price` (default true). `channel_quantities` branches on both; `variants_enqueue_sync` also fires on the new columns. **Not yet run on a real project** — update `supabase/README.md` §5 has the policy.
+- **Worker**: `resolveTarget` now uses `noon_price` / `amazon_price` when present.
+- **Verified in demo mode (mobile 390)**: manual two-stepper layout, group totals `نون 4 · أمازون 2`, staged bar appears (`1 تغيير`), prices show one field (`السعر (القناتان)`), auto switch → one stepper + mirror chips (`6 قطعة`), hold progress and panic toggle.
 
 ---
 

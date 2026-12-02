@@ -31,6 +31,7 @@ import "../../styles/admin.css";
 
 			const AMAZON_SELLER = "https://sellercentral.amazon.eg/";
 			const NOON_SELLER = "https://seller.noon.com/";
+			const HOLD_MS = 5000;
 
 			type Product = { id: string; slug: string; name_ar: string; name_en: string };
 			type Variant = {
@@ -40,16 +41,26 @@ import "../../styles/admin.css";
 				size: string;
 				colour_hex: string | null;
 				price: number;
+				noon_price: number | null;
+				amazon_price: number | null;
 				stock: number;
+				noon_qty: number | null;
+				amazon_qty: number | null;
 				reserved: number;
 				safety_stock: number;
 				stock_group: string | null;
 				is_stock_owner: boolean;
 				available: number;
-				_server: number;
+				_base: Record<string, number | null>;
 			};
 			type Image = { product_id: string; url: string; is_primary: boolean };
-			type Settings = { priority_channel: "noon" | "amazon"; sync_enabled: boolean; panic: boolean };
+			type Settings = {
+				priority_channel: "noon" | "amazon";
+				sync_enabled: boolean;
+				panic: boolean;
+				auto_stock: boolean;
+				auto_price: boolean;
+			};
 			type View = "stock" | "prices" | "more";
 
 			const state = {
@@ -59,31 +70,30 @@ import "../../styles/admin.css";
 				error: "",
 				notice: "",
 				loading: false,
+				saving: false,
 				user: null as { id: string; email: string | null } | null,
 				products: [] as Product[],
 				variants: [] as Variant[],
 				images: [] as Image[],
 				settings: null as Settings | null,
+				pendingStock: {} as Record<string, Record<string, number>>,
+				pendingPrice: {} as Record<string, Record<string, number>>,
 			};
 
 			let supa: SupabaseClient | null = null;
-			const timers = new Map<string, number>();
 
 			/* ---------- helpers ---------- */
 			const esc = (s: unknown) =>
 				String(s ?? "").replace(/[&<>"']/g, (c) =>
 					({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
 				);
-			const mirror = (available: number, s: Settings | null) => {
+			const int0 = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
+			const mirrorOf = (available: number, s: Settings | null) => {
 				if (!s || !s.sync_enabled || s.panic) return { noon: 0, amazon: 0 };
 				if (available >= 2) return { noon: available, amazon: available };
 				if (available === 1) return s.priority_channel === "noon" ? { noon: 1, amazon: 0 } : { noon: 0, amazon: 1 };
 				return { noon: 0, amazon: 0 };
 			};
-			const stOf = (available: number) => (available <= 0 ? "out" : available === 1 ? "low" : "ok");
-			const pillFor = (st: string) => (st === "ok" ? "pill--ok" : st === "low" ? "pill--low" : "pill--out");
-			const stLabel = (st: string) => (st === "ok" ? "متوفر" : st === "low" ? "آخر قطعة" : "نفد");
-			const mirrorLabel = (m: { noon: number; amazon: number }) => `نون ${m.noon} · أمازون ${m.amazon}`;
 			const imageOf = (pid: string) => {
 				const list = state.images.filter((i) => i.product_id === pid);
 				return (list.find((i) => i.is_primary) ?? list[0])?.url ?? "";
@@ -92,14 +102,32 @@ import "../../styles/admin.css";
 				state.variants
 					.filter((v) => v.product_id === pid)
 					.sort((a, b) => Number(a.size) - Number(b.size) || a.sku.localeCompare(b.sku));
-			const ownerStock = (pid: string) =>
-				state.variants.filter((v) => v.product_id === pid && v.is_stock_owner).reduce((s, v) => s + v.stock, 0);
-			const priceOf = (pid: string) => {
-				const vs = state.variants.filter((v) => v.product_id === pid);
-				return vs.length ? vs[0].price : 0;
+			const productOf = (id: string) => state.products.find((p) => p.id === id);
+
+			const autoStock = () => Boolean(state.settings?.auto_stock);
+			const autoPrice = () => Boolean(state.settings?.auto_price ?? true);
+			const noonQty = (v: Variant) => (autoStock() ? mirrorOf(v.available, state.settings).noon : (v.noon_qty ?? 0));
+			const amazonQty = (v: Variant) => (autoStock() ? mirrorOf(v.available, state.settings).amazon : (v.amazon_qty ?? 0));
+			const groupTotals = (pid: string) => {
+				const owners = state.variants.filter((v) => v.product_id === pid && v.is_stock_owner);
+				if (autoStock()) return { auto: true, stock: owners.reduce((s, v) => s + v.stock, 0), noon: 0, amazon: 0 };
+				return {
+					auto: false,
+					stock: 0,
+					noon: owners.reduce((s, v) => s + noonQty(v), 0),
+					amazon: owners.reduce((s, v) => s + amazonQty(v), 0),
+				};
+			};
+			const priceOf = (pid: string, field: "price" | "noon_price" | "amazon_price") => {
+				const v = state.variants.find((x) => x.product_id === pid);
+				if (!v) return 0;
+				if (field === "price") return v.price;
+				return (field === "noon_price" ? v.noon_price : v.amazon_price) ?? v.price;
 			};
 
-			/* ---------- demo data ---------- */
+			const pendingCount = () => Object.keys(state.pendingStock).length + Object.keys(state.pendingPrice).length;
+
+			/* ---------- demo ---------- */
 			function demoData() {
 				const plan: Record<string, number[]> = {
 					orange: [2, 1, 0, 3],
@@ -108,43 +136,60 @@ import "../../styles/admin.css";
 					navy: [0, 1, 4, 2],
 				};
 				const defs = [
-					{ slug: "orange", ar: "برتقالي", en: "Orange", hex: "#d9743f", px: "GY-ORG" },
-					{ slug: "red", ar: "أحمر", en: "Red", hex: "#b04345", px: "GY-RED" },
-					{ slug: "pink", ar: "وردي", en: "Pink", hex: "#c4608a", px: "GY-PNK" },
-					{ slug: "navy", ar: "كحلي", en: "Navy", hex: "#3d5a8f", px: "GY-NVY" },
-					{ slug: "navy-red", ar: "كحلي أحمر", en: "Navy Red", hex: "#4b3352", px: "GY-NVY-RED" },
+					{ slug: "orange", ar: "برتقالي", hex: "#d9743f", px: "GY-ORG" },
+					{ slug: "red", ar: "أحمر", hex: "#b04345", px: "GY-RED" },
+					{ slug: "pink", ar: "وردي", hex: "#c4608a", px: "GY-PNK" },
+					{ slug: "navy", ar: "كحلي", hex: "#3d5a8f", px: "GY-NVY" },
+					{ slug: "navy-red", ar: "كحلي أحمر", hex: "#4b3352", px: "GY-NVY-RED" },
 				];
-				const products: Product[] = [];
-				const variants: Variant[] = [];
-				const images: Image[] = [];
+				state.products = [];
+				state.variants = [];
+				state.images = [];
 				defs.forEach((d) => {
 					const pid = `p-${d.slug}`;
-					products.push({ id: pid, slug: d.slug, name_ar: `جاكيت أطفالي شتوي ${d.ar}`, name_en: d.en });
-					images.push({ product_id: pid, url: `/products/puffer-${d.slug}.webp`, is_primary: true });
+					state.products.push({ id: pid, slug: d.slug, name_ar: `جاكيت أطفالي شتوي ${d.ar}`, name_en: d.slug });
+					state.images.push({ product_id: pid, url: `/products/puffer-${d.slug}.webp`, is_primary: true });
 					const shared = d.slug === "navy-red";
 					[1, 2, 3, 4].forEach((size) => {
 						const stock = shared ? 0 : plan[d.slug][size - 1];
-						variants.push({
+						const base = {
+							price: 500,
+							noon_price: null,
+							amazon_price: null,
+							stock,
+							noon_qty: shared ? 0 : Math.ceil(stock / 2),
+							amazon_qty: shared ? 0 : Math.floor(stock / 2),
+						};
+						state.variants.push({
 							id: `v-${d.slug}-${size}`,
 							product_id: pid,
 							sku: `${d.px}-${size}`,
 							size: String(size),
 							colour_hex: d.hex,
 							price: 500,
+							noon_price: null,
+							amazon_price: null,
 							stock,
+							noon_qty: base.noon_qty,
+							amazon_qty: base.amazon_qty,
 							reserved: 0,
 							safety_stock: 0,
 							stock_group: shared ? `GY-NVY-${size}` : null,
 							is_stock_owner: !shared,
 							available: stock,
-							_server: stock,
+							_base: { ...base },
 						});
 					});
 				});
-				state.products = products;
-				state.variants = variants;
-				state.images = images;
-				state.settings = { priority_channel: "amazon", sync_enabled: true, panic: false };
+				state.settings = {
+					priority_channel: "amazon",
+					sync_enabled: true,
+					panic: false,
+					auto_stock: false,
+					auto_price: true,
+				};
+				state.pendingStock = {};
+				state.pendingPrice = {};
 			}
 
 			/* ---------- load ---------- */
@@ -160,11 +205,15 @@ import "../../styles/admin.css";
 						supa
 							.from("variants")
 							.select(
-								"id,product_id,sku,size,colour_hex,price,stock,reserved,safety_stock,stock_group,is_stock_owner,available",
+								"id,product_id,sku,size,colour_hex,price,noon_price,amazon_price,stock,noon_qty,amazon_qty,reserved,safety_stock,stock_group,is_stock_owner,available",
 							)
 							.order("sku"),
 						supa.from("product_images").select("product_id,url,is_primary").order("position"),
-						supa.from("settings").select("priority_channel,sync_enabled,panic").eq("singleton", true).maybeSingle(),
+						supa
+							.from("settings")
+							.select("priority_channel,sync_enabled,panic,auto_stock,auto_price")
+							.eq("singleton", true)
+							.maybeSingle(),
 					]);
 					if (!isAdmin) {
 						state.error = "هذا الحساب ليس حساب المسؤول. أضِف معرّف المستخدم (UUID) إلى جدول admin_users.";
@@ -180,21 +229,35 @@ import "../../styles/admin.css";
 						name_ar: String(p.name_ar),
 						name_en: String(p.name_en),
 					}));
-					state.variants = ((vars.data ?? []) as Record<string, unknown>[]).map((v) => ({
-						id: String(v.id),
-						product_id: String(v.product_id),
-						sku: String(v.sku),
-						size: String(v.size),
-						colour_hex: (v.colour_hex as string) ?? null,
-						price: Number(v.price),
-						stock: Number(v.stock),
-						reserved: Number(v.reserved),
-						safety_stock: Number(v.safety_stock),
-						stock_group: (v.stock_group as string) ?? null,
-						is_stock_owner: Boolean(v.is_stock_owner),
-						available: Number(v.available),
-						_server: Number(v.stock),
-					}));
+					state.variants = ((vars.data ?? []) as Record<string, unknown>[]).map((v) => {
+						const base = {
+							price: Number(v.price),
+							noon_price: v.noon_price === null ? null : Number(v.noon_price),
+							amazon_price: v.amazon_price === null ? null : Number(v.amazon_price),
+							stock: Number(v.stock),
+							noon_qty: v.noon_qty === null ? null : Number(v.noon_qty),
+							amazon_qty: v.amazon_qty === null ? null : Number(v.amazon_qty),
+						};
+						return {
+							id: String(v.id),
+							product_id: String(v.product_id),
+							sku: String(v.sku),
+							size: String(v.size),
+							colour_hex: (v.colour_hex as string) ?? null,
+							price: base.price,
+							noon_price: base.noon_price,
+							amazon_price: base.amazon_price,
+							stock: base.stock,
+							noon_qty: base.noon_qty,
+							amazon_qty: base.amazon_qty,
+							reserved: Number(v.reserved),
+							safety_stock: Number(v.safety_stock),
+							stock_group: (v.stock_group as string) ?? null,
+							is_stock_owner: Boolean(v.is_stock_owner),
+							available: Number(v.available),
+							_base: { ...base },
+						};
+					});
 					state.images = ((imgs.data ?? []) as Record<string, unknown>[]).map((i) => ({
 						product_id: String(i.product_id),
 						url: String(i.url),
@@ -205,8 +268,12 @@ import "../../styles/admin.css";
 								priority_channel: (setts.data as Record<string, unknown>).priority_channel as "noon" | "amazon",
 								sync_enabled: Boolean((setts.data as Record<string, unknown>).sync_enabled),
 								panic: Boolean((setts.data as Record<string, unknown>).panic),
+								auto_stock: Boolean((setts.data as Record<string, unknown>).auto_stock),
+								auto_price: (setts.data as Record<string, unknown>).auto_price === undefined ? true : Boolean((setts.data as Record<string, unknown>).auto_price),
 							}
-						: { priority_channel: "amazon", sync_enabled: true, panic: false };
+						: { priority_channel: "amazon", sync_enabled: true, panic: false, auto_stock: false, auto_price: true };
+					state.pendingStock = {};
+					state.pendingPrice = {};
 					state.ready = true;
 				} catch (e) {
 					state.error = `تعذّر تحميل البيانات: ${e instanceof Error ? e.message : String(e)}`;
@@ -216,99 +283,124 @@ import "../../styles/admin.css";
 				render();
 			}
 
-			/* ---------- stock ---------- */
-			function setStock(id: string, value: number) {
+			/* ---------- staged edits ---------- */
+			function setStockField(id: string, field: string, value: number) {
 				const v = state.variants.find((x) => x.id === id);
 				if (!v) return;
-				const next = Math.max(0, Math.round(value));
-				if (next === v.stock) return;
-				v.stock = next;
-				v.available = Math.max(next - v.reserved - v.safety_stock, 0);
-				const input = document.querySelector<HTMLInputElement>(`input[data-role="stock"][data-id="${id}"]`);
+				const next = int0(value);
+				(v as unknown as Record<string, number>)[field] = next;
+				if (field === "stock") v.available = Math.max(next - v.reserved - v.safety_stock, 0);
+				state.pendingStock[id] = { ...(state.pendingStock[id] ?? {}), [field]: next };
+				const input = document.querySelector<HTMLInputElement>(`input[data-val="${id}:${field}"]`);
 				if (input) input.value = String(next);
-				syncStock();
-				const t = timers.get(id);
-				if (t) clearTimeout(t);
-				markSave(id, "saving");
-				timers.set(
-					id,
-					window.setTimeout(() => {
-						timers.delete(id);
-						void persistStock(id);
-					}, 500),
-				);
+				refreshTotals();
+				updateSaveBar();
 			}
 
-			async function persistStock(id: string) {
-				const v = state.variants.find((x) => x.id === id);
-				if (!v) return;
-				const target = v.stock;
+			function setPriceField(pid: string, field: string, value: number) {
+				const next = int0(value);
+				state.variants.filter((v) => v.product_id === pid).forEach((v) => {
+					(v as unknown as Record<string, number>)[field] = next;
+				});
+				state.pendingPrice[pid] = { ...(state.pendingPrice[pid] ?? {}), [field]: next };
+				updateSaveBar();
+			}
+
+			function refreshTotals() {
+				document.querySelectorAll<HTMLElement>("[data-total]").forEach((el) => {
+					const pid = el.dataset.total as string;
+					const t = groupTotals(pid);
+					el.textContent = t.auto ? `${t.stock} قطعة` : `نون ${t.noon} · أمازون ${t.amazon}`;
+				});
+				document.querySelectorAll<HTMLElement>("[data-mirror-noon]").forEach((el) => {
+					const v = state.variants.find((x) => x.id === el.dataset.mirrorNoon);
+					if (v) el.textContent = String(noonQty(v));
+				});
+				document.querySelectorAll<HTMLElement>("[data-mirror-amazon]").forEach((el) => {
+					const v = state.variants.find((x) => x.id === el.dataset.mirrorAmazon);
+					if (v) el.textContent = String(amazonQty(v));
+				});
+			}
+
+			function updateSaveBar() {
+				const bar = document.getElementById("savebar");
+				if (!bar) return;
+				const count = pendingCount();
+				bar.hidden = count === 0;
+				const txt = bar.querySelector<HTMLElement>(".savebar__text");
+				if (txt) txt.innerHTML = count === 1 ? "<b>1</b> تغيير" : `<b>${count}</b> تغييرات`;
+				const save = bar.querySelector<HTMLButtonElement>('[data-act="save"]');
+				const discard = bar.querySelector<HTMLButtonElement>('[data-act="discard"]');
+				if (save) {
+					save.disabled = state.saving;
+					save.textContent = state.saving ? "جارٍ الحفظ…" : "حفظ الكل";
+				}
+				if (discard) discard.disabled = state.saving;
+			}
+
+			function discardChanges() {
+				state.variants.forEach((v) => {
+					(["stock", "noon_qty", "amazon_qty", "price", "noon_price", "amazon_price"] as const).forEach((k) => {
+						(v as unknown as Record<string, number | null>)[k] = v._base[k] as number | null;
+					});
+					v.available = Math.max(v.stock - v.reserved - v.safety_stock, 0);
+				});
+				state.pendingStock = {};
+				state.pendingPrice = {};
+				render();
+			}
+
+			async function saveAll() {
+				if (!pendingCount() || state.saving) return;
 				if (state.demo || !supa) {
-					v._server = target;
-					markSave(id, "ok");
+					commitLocal();
 					return;
 				}
+				state.saving = true;
+				updateSaveBar();
 				try {
-					const { data, error } = await supa
-						.from("variants")
-						.update({ stock: target })
-						.eq("id", id)
-						.select("id,stock,available")
-						.single();
-					if (error) throw error;
-					const row = data as unknown as { stock: number; available: number };
-					const delta = target - v._server;
-					v._server = row.stock;
-					v.stock = row.stock;
-					v.available = row.available;
-					void supa
-						.from("inventory_ledger")
-						.insert({ variant_id: id, delta, reason: "admin_set", actor: state.user?.id ?? null })
-						.then(() => {});
-					markSave(id, "ok");
-					syncStock();
+					for (const [id, patch] of Object.entries(state.pendingStock)) {
+						const v = state.variants.find((x) => x.id === id);
+						if (!v) continue;
+						const { error } = await supa.from("variants").update(patch).eq("id", id);
+						if (error) throw error;
+						const deltaStock = patch.stock !== undefined ? patch.stock - Number(v._base.stock ?? 0) : 0;
+						const deltaNoon = patch.noon_qty !== undefined ? patch.noon_qty - Number(v._base.noon_qty ?? 0) : 0;
+						const deltaAmazon = patch.amazon_qty !== undefined ? patch.amazon_qty - Number(v._base.amazon_qty ?? 0) : 0;
+						const ledger: Array<Record<string, unknown>> = [];
+						if (deltaStock) ledger.push({ variant_id: id, delta: deltaStock, reason: "admin_set", actor: state.user?.id ?? null });
+						if (deltaNoon) ledger.push({ variant_id: id, delta: deltaNoon, reason: "admin_channel", channel_code: "noon", actor: state.user?.id ?? null });
+						if (deltaAmazon) ledger.push({ variant_id: id, delta: deltaAmazon, reason: "admin_channel", channel_code: "amazon", actor: state.user?.id ?? null });
+						if (ledger.length) void supa.from("inventory_ledger").insert(ledger).then(() => {});
+					}
+					for (const [pid, patch] of Object.entries(state.pendingPrice)) {
+						const { error } = await supa.from("variants").update(patch).eq("product_id", pid);
+						if (error) throw error;
+					}
+					commitLocal();
+					state.notice = "تم حفظ التغييرات.";
 				} catch (e) {
-					v.stock = v._server;
-					v.available = Math.max(v._server - v.reserved - v.safety_stock, 0);
-					const input = document.querySelector<HTMLInputElement>(`input[data-role="stock"][data-id="${id}"]`);
-					if (input) input.value = String(v.stock);
-					markSave(id, "err");
-					syncStock();
-					console.warn("stock save failed", e);
+					state.error = `تعذّر الحفظ: ${e instanceof Error ? e.message : String(e)}`;
 				}
+				state.saving = false;
+				render();
 			}
 
-			/* ---------- price ---------- */
-			function queuePrice(pid: string, value: number) {
-				if (!Number.isFinite(value) || value < 0) return;
-				state.variants.filter((v) => v.product_id === pid).forEach((v) => (v.price = value));
-				const key = `price:${pid}`;
-				const t = timers.get(key);
-				if (t) clearTimeout(t);
-				markSave(key, "saving");
-				timers.set(
-					key,
-					window.setTimeout(() => {
-						timers.delete(key);
-						void persistPrice(pid, value);
-					}, 600),
-				);
-			}
-
-			async function persistPrice(pid: string, value: number) {
-				const key = `price:${pid}`;
-				if (state.demo || !supa) {
-					markSave(key, "ok");
-					return;
-				}
-				try {
-					const { error } = await supa.from("variants").update({ price: value }).eq("product_id", pid);
-					if (error) throw error;
-					markSave(key, "ok");
-				} catch (e) {
-					markSave(key, "err");
-					console.warn("price save failed", e);
-				}
+			function commitLocal() {
+				state.variants.forEach((v) => {
+					v.available = Math.max(v.stock - v.reserved - v.safety_stock, 0);
+					v._base = {
+						stock: v.stock,
+						noon_qty: v.noon_qty,
+						amazon_qty: v.amazon_qty,
+						price: v.price,
+						noon_price: v.noon_price,
+						amazon_price: v.amazon_price,
+					};
+				});
+				state.pendingStock = {};
+				state.pendingPrice = {};
+				render();
 			}
 
 			/* ---------- settings ---------- */
@@ -316,14 +408,73 @@ import "../../styles/admin.css";
 				if (!state.settings) return;
 				Object.assign(state.settings, patch);
 				render();
-				syncStock();
 				if (state.demo || !supa) return;
 				const { error } = await supa.from("settings").update(patch).eq("singleton", true);
 				if (error) state.error = `تعذّر حفظ الإعدادات: ${error.message}`;
 			}
 
-			async function togglePanic(on: boolean) {
+			async function setAutoStock(on: boolean) {
+				if (!state.settings || state.settings.auto_stock === on) return;
+				if (!on && !state.demo && supa) {
+					const { data } = await supa.from("channel_quantities").select("variant_id,noon_qty,amazon_qty");
+					const rows = (data ?? []) as Array<{ variant_id: string; noon_qty: number; amazon_qty: number }>;
+					for (const row of rows) {
+						await supa
+							.from("variants")
+							.update({ noon_qty: row.noon_qty, amazon_qty: row.amazon_qty })
+							.eq("id", row.variant_id);
+					}
+					state.variants.forEach((v) => {
+						const row = rows.find((r) => r.variant_id === v.id);
+						if (row) {
+							v.noon_qty = row.noon_qty;
+							v.amazon_qty = row.amazon_qty;
+							v._base.noon_qty = row.noon_qty;
+							v._base.amazon_qty = row.amazon_qty;
+						}
+					});
+				} else if (!on && state.demo) {
+					state.variants.forEach((v) => {
+						const m = mirrorOf(v.available, state.settings);
+						if (v.is_stock_owner) {
+							v.noon_qty = m.noon;
+							v.amazon_qty = m.amazon;
+							v._base.noon_qty = m.noon;
+							v._base.amazon_qty = m.amazon;
+						}
+					});
+				}
+				await saveSettings({ auto_stock: on });
+			}
+
+			async function setAutoPrice(on: boolean) {
+				if (!state.settings || state.settings.auto_price === on) return;
+				if (!on && !state.demo && supa) {
+					// seed both channels from the single price
+					for (const p of state.products) {
+						const price = state.variants.find((v) => v.product_id === p.id)?.price ?? null;
+						await supa.from("variants").update({ noon_price: price, amazon_price: price }).eq("product_id", p.id);
+					}
+					state.variants.forEach((v) => {
+						v.noon_price = v.price;
+						v.amazon_price = v.price;
+						v._base.noon_price = v.price;
+						v._base.amazon_price = v.price;
+					});
+				} else if (!on && state.demo) {
+					state.variants.forEach((v) => {
+						v.noon_price = v.price;
+						v.amazon_price = v.price;
+						v._base.noon_price = v.price;
+						v._base.amazon_price = v.price;
+					});
+				}
+				await saveSettings({ auto_price: on });
+			}
+
+			async function togglePanic() {
 				if (!state.settings) return;
+				const on = !state.settings.panic;
 				if (!state.demo && supa) {
 					const { error } = await supa.rpc("set_panic", { p_on: on });
 					if (error) {
@@ -334,41 +485,6 @@ import "../../styles/admin.css";
 				}
 				state.settings.panic = on;
 				render();
-				syncStock();
-			}
-
-			/* ---------- incremental updates ---------- */
-			function markSave(key: string, s: "saving" | "ok" | "err") {
-				const el = document.querySelector<HTMLElement>(`[data-save="${key}"]`);
-				if (!el) return;
-				el.dataset.s = s;
-				el.textContent = s === "saving" ? "…" : s === "ok" ? "✓" : "!";
-				if (s === "ok")
-					window.setTimeout(() => {
-						const e2 = document.querySelector<HTMLElement>(`[data-save="${key}"]`);
-						if (e2 && e2.dataset.s === "ok") {
-							e2.dataset.s = "";
-							e2.textContent = "";
-						}
-					}, 1400);
-			}
-
-			function syncStock() {
-				document.querySelectorAll<HTMLElement>("[data-mirror]").forEach((el) => {
-					const v = state.variants.find((x) => x.id === el.dataset.mirror);
-					if (!v) return;
-					el.textContent = mirrorLabel(mirror(v.available, state.settings));
-				});
-				document.querySelectorAll<HTMLElement>("[data-status]").forEach((el) => {
-					const v = state.variants.find((x) => x.id === el.dataset.status);
-					if (!v) return;
-					const st = stOf(v.available);
-					el.className = `pill ${pillFor(st)}`;
-					el.textContent = stLabel(st);
-				});
-				document.querySelectorAll<HTMLElement>("[data-total]").forEach((el) => {
-					el.textContent = `${ownerStock(el.dataset.total as string)} قطعة`;
-				});
 			}
 
 			/* ---------- render ---------- */
@@ -388,7 +504,7 @@ import "../../styles/admin.css";
 					return;
 				}
 				root.innerHTML = viewApp();
-				syncStock();
+				updateSaveBar();
 			}
 
 			function logo(w: number) {
@@ -456,12 +572,24 @@ import "../../styles/admin.css";
 							: state.view === "prices"
 								? viewPrices()
 								: viewMore();
-				return `${bar()}
+				return `<header class="adm__bar">
+					${logo(30)}
+					<p class="adm__title">لوحة التحكم</p>
+					<span class="adm__spacer"></span>
+					<button class="adm__out" data-act="signout" aria-label="تسجيل الخروج">خروج</button>
+				</header>
 					${state.demo ? `<div class="adm__banner">معاينة — بيانات تجريبية، لن تُحفظ تغييراتك.</div>` : ""}
 					<div class="adm__main">
 						<section class="adm__view" data-view="stock" ${state.view === "stock" ? "" : "hidden"}>${state.view === "stock" ? body : ""}</section>
 						<section class="adm__view" data-view="prices" ${state.view === "prices" ? "" : "hidden"}>${state.view === "prices" ? body : ""}</section>
 						<section class="adm__view" data-view="more" ${state.view === "more" ? "" : "hidden"}>${state.view === "more" ? body : ""}</section>
+					</div>
+					<div class="savebar" id="savebar" hidden>
+						<span class="savebar__text"><b id="sb-count">0</b> تغييرات</span>
+						<div class="savebar__actions">
+							<button class="btn btn--ghost btn--sm" data-act="discard">تجاهل</button>
+							<button class="btn btn--sm" data-act="save">حفظ الكل</button>
+						</div>
 					</div>
 					<nav class="adm__tabs" role="tablist">
 						${tabs
@@ -475,38 +603,24 @@ import "../../styles/admin.css";
 					</nav>`;
 			}
 
-			function bar() {
-				const dot = state.demo ? 0 : state.ready ? 1 : 2;
-				const label = state.demo ? "معاينة" : state.ready ? "متصل" : "خطأ";
-				return `<header class="adm__bar">
-					${logo(32)}
-					<div>
-						<p class="adm__title">لوحة التحكم</p>
-						<p class="adm__sub">GY FASHION · PIM</p>
-					</div>
-					<span class="adm__spacer"></span>
-					<span class="adm__conn"><span class="adm__dot" data-on="${dot}"></span>${label}</span>
-					<button class="btn btn--ghost" style="min-height:38px;padding:0 14px;font-size:13px" data-act="signout">خروج</button>
-				</header>`;
-			}
-
-			/* ---------- stock (all sizes, one page) ---------- */
+			/* ---------- stock ---------- */
 			function viewStock() {
 				if (!state.products.length)
 					return `<p class="adm__lead">لا توجد منتجات بعد. شغّل <code class="inline">supabase/seed.sql</code>.</p>`;
-				const lead = state.demo
-					? "كل المقاسات في صفحة واحدة. اضغط − / + للتعديل — يُحسب المتاح ويُوزَّع على القناتين تلقائيًا."
-					: "كل المقاسات في صفحة واحدة. اضغط − / + للتعديل ويُحفظ تلقائيًا.";
+				const lead = autoStock()
+					? "الكمية تُوزَّع تلقائيًا حسب الأولوية: قطعة واحدة للأولوية، واثنتان أو أكثر للقناتين."
+					: "عدّل كمية كل منصة مباشرة. الوضع اليدوي هو الافتراضي — التلقائي في «المزيد».";
 				return `<p class="adm__lead">${lead}</p>${state.products.map(stockGroup).join("")}`;
 			}
 
 			function stockGroup(p: Product) {
 				const vs = variantsOf(p.id);
+				const t = groupTotals(p.id);
 				return `<section class="group">
 					<header class="group__head">
 						<span class="group__dot" style="background:${esc(vs[0]?.colour_hex ?? "#151412")}"></span>
 						<p class="group__name">${esc(p.name_ar)}</p>
-						<span class="group__total" data-total="${p.id}">${ownerStock(p.id)} قطعة</span>
+						<span class="group__total" data-total="${p.id}">${t.auto ? `${t.stock} قطعة` : `نون ${t.noon} · أمازون ${t.amazon}`}</span>
 					</header>
 					<div>${vs.map(stockRow).join("")}</div>
 				</section>`;
@@ -514,64 +628,115 @@ import "../../styles/admin.css";
 
 			function stockRow(v: Variant) {
 				if (!v.is_stock_owner) {
-					return `<div class="row">
-						<span class="row__size">${esc(v.size)}</span>
-						<div class="row__body">
-							<div class="row__ctl"><span class="pill pill--ghost" data-status="${v.id}">—</span></div>
-							<div class="row__meta"><span class="row__shared">يتبع مخزون ${esc(v.stock_group ?? "—")}</span></div>
+					return `<div class="srow srow--shared">
+						<span class="srow__size">${esc(v.size)}</span>
+						<p class="srow__shared">يتبع مخزون ${esc(v.stock_group ?? "—")}</p>
+					</div>`;
+				}
+				if (autoStock()) {
+					const m = mirrorOf(v.available, state.settings);
+					return `<div class="srow">
+						<span class="srow__size">${esc(v.size)}</span>
+						<div class="srow__body">
+							<span class="step" dir="ltr">
+								${stepBtn(v.id, "stock", -1)}
+								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.stock}" data-val="${v.id}:stock" data-field="stock" data-id="${v.id}" aria-label="المخزون ${esc(v.sku)}" />
+								${stepBtn(v.id, "stock", 1)}
+							</span>
+							<div class="mirror">
+								<span class="mirror__item mirror__item--noon">نون <b data-mirror-noon="${v.id}">${m.noon}</b></span>
+								<span class="mirror__item mirror__item--amazon">أمازون <b data-mirror-amazon="${v.id}">${m.amazon}</b></span>
+							</div>
 						</div>
 					</div>`;
 				}
-				const m = mirror(v.available, state.settings);
-				const st = stOf(v.available);
-				const avail = v.stock !== v.available ? `<span class="row__avail">المتاح ${v.available}</span>` : "";
-				return `<div class="row">
-					<span class="row__size">${esc(v.size)}</span>
-					<div class="row__body">
-						<div class="row__ctl">
+				return `<div class="srow">
+					<span class="srow__size">${esc(v.size)}</span>
+					<div class="chan-grid">
+						<div class="chan-cell">
+							<span class="chan-cell__label chan-cell__label--noon">نون</span>
 							<span class="step" dir="ltr">
-								<button class="step__btn" data-act="dec" data-id="${v.id}" aria-label="إنقاص ${esc(v.sku)}">−</button>
-								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.stock}" data-role="stock" data-id="${v.id}" aria-label="مخزون ${esc(v.sku)}" />
-								<button class="step__btn" data-act="inc" data-id="${v.id}" aria-label="زيادة ${esc(v.sku)}">+</button>
+								${stepBtn(v.id, "noon_qty", -1)}
+								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.noon_qty ?? 0}" data-val="${v.id}:noon_qty" data-field="noon_qty" data-id="${v.id}" aria-label="كمية نون ${esc(v.sku)}" />
+								${stepBtn(v.id, "noon_qty", 1)}
 							</span>
-							<span class="save" data-save="${v.id}" data-s=""></span>
-							<span class="pill ${pillFor(st)}" data-status="${v.id}">${stLabel(st)}</span>
 						</div>
-						<div class="row__meta">
-							<span class="pill pill--ghost pill--plain" data-mirror="${v.id}">${mirrorLabel(m)}</span>
-							${avail}
+						<div class="chan-cell">
+							<span class="chan-cell__label chan-cell__label--amazon">أمازون</span>
+							<span class="step" dir="ltr">
+								${stepBtn(v.id, "amazon_qty", -1)}
+								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.amazon_qty ?? 0}" data-val="${v.id}:amazon_qty" data-field="amazon_qty" data-id="${v.id}" aria-label="كمية أمازون ${esc(v.sku)}" />
+								${stepBtn(v.id, "amazon_qty", 1)}
+							</span>
 						</div>
 					</div>
 				</div>`;
 			}
 
+			function stepBtn(id: string, field: string, dir: number) {
+				const act = dir < 0 ? "dec" : "inc";
+				return `<button class="step__btn" data-act="${act}" data-id="${id}" data-field="${field}" aria-label="${dir < 0 ? "إنقاص" : "زيادة"}">${dir < 0 ? "−" : "+"}</button>`;
+			}
+
 			/* ---------- prices ---------- */
 			function viewPrices() {
 				if (!state.products.length) return `<p class="adm__lead">لا توجد منتجات بعد.</p>`;
-				return `<p class="adm__lead">سعر واحد لكل منتج، يُطبَّق على كل المقاسات وعلى نون وأمازون.</p>
-					${state.products
-						.map((p) => {
-							const img = imageOf(p.id);
-							return `<div class="price-row">
-								${img ? `<img class="price-row__thumb" src="${esc(img)}" alt="" />` : `<span class="price-row__thumb"></span>`}
-								<div class="price-row__names">
-									<p class="price-row__name">${esc(p.name_ar)}</p>
-									<p class="price-row__meta">${variantsOf(p.id).filter((v) => v.is_stock_owner).length} مقاسات</p>
-								</div>
-								<div class="price-row__field">
-									<input class="price-row__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id)}" data-role="price" data-id="${p.id}" aria-label="سعر ${esc(p.name_ar)}" dir="ltr" />
-									<span class="price-row__cur">ج.م</span>
-									<span class="save" data-save="price:${p.id}" data-s=""></span>
-								</div>
-							</div>`;
-						})
-						.join("")}`;
+				const lead = autoPrice()
+					? "سعر واحد يُطبَّق على نون وأمازون."
+					: "سعر مستقل لكل منصة.";
+				return `<p class="adm__lead">${lead}</p>${state.products.map(priceRow).join("")}`;
+			}
+
+			function priceRow(p: Product) {
+				const img = imageOf(p.id);
+				const fields = autoPrice()
+					? `<label class="pfield"><span class="pfield__label">السعر (القناتان)</span><span class="pfield__wrap"><input class="pfield__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id, "price")}" data-role="price" data-field="price" data-id="${p.id}" aria-label="سعر ${esc(p.name_ar)}" dir="ltr" /><span class="pfield__cur">ج.م</span></span></label>`
+					: `<div class="pfields">
+						<label class="pfield"><span class="pfield__label">نون</span><span class="pfield__wrap"><input class="pfield__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id, "noon_price")}" data-role="price" data-field="noon_price" data-id="${p.id}" aria-label="سعر نون ${esc(p.name_ar)}" dir="ltr" /><span class="pfield__cur">ج.م</span></span></label>
+						<label class="pfield"><span class="pfield__label">أمازون</span><span class="pfield__wrap"><input class="pfield__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id, "amazon_price")}" data-role="price" data-field="amazon_price" data-id="${p.id}" aria-label="سعر أمازون ${esc(p.name_ar)}" dir="ltr" /><span class="pfield__cur">ج.م</span></span></label>
+					</div>`;
+				return `<div class="price-row">
+					${img ? `<img class="price-row__thumb" src="${esc(img)}" alt="" />` : `<span class="price-row__thumb"></span>`}
+					<p class="price-row__name">${esc(p.name_ar)}</p>
+					${fields}
+				</div>`;
 			}
 
 			/* ---------- more ---------- */
 			function viewMore() {
 				const s = state.settings;
-				return `<p class="adm__lead">هنا فقط المخزون والأسعار. الأسماء والأوصاف والصور تُدار من لوحة نون وأمازون.</p>
+				return `<p class="adm__lead">إعدادات المخزون والسعر، وإدارة باقي البيانات من نون وأمازون.</p>
+					${
+						s
+							? `<div class="card">
+						<div class="card__head"><h2 class="card__title">طريقة المخزون</h2></div>
+						<div class="seg seg--wide" role="group" aria-label="طريقة المخزون">
+							<button class="seg__opt" data-act="auto-stock" data-on="0" aria-pressed="${!s.auto_stock}">يدوي لكل منصة</button>
+							<button class="seg__opt" data-act="auto-stock" data-on="1" aria-pressed="${s.auto_stock}">تلقائي حسب الأولوية</button>
+						</div>
+						<p class="card__note">${s.auto_stock ? "الكمية تُحسب من المخزون: ١ للأولوية، ٢+ للقناتين." : "أنت تحدد كمية نون وأمازون لكل مقاس. تأكد أن مجموعهما لا يتجاوز مخزونك."}</p>
+					</div>
+					<div class="card">
+						<div class="switch">
+							<div class="switch__text"><p class="switch__title">سعر واحد للقناتين</p><p class="switch__hint">${s.auto_price ? "نفس السعر يُرسل لنون وأمازون." : "سعر مستقل لكل منصة."}</p></div>
+							<button class="toggle" data-act="auto-price" aria-pressed="${s.auto_price}" aria-label="سعر واحد للقناتين"></button>
+						</div>
+						<div class="switch">
+							<div class="switch__text"><p class="switch__title">تشغيل المزامنة</p><p class="switch__hint">عند الإيقاف يظهر المنتج «نفد» على القناتين.</p></div>
+							<button class="toggle" data-act="sync" aria-pressed="${s.sync_enabled}" aria-label="تشغيل المزامنة"></button>
+						</div>
+					</div>
+					<div class="card">
+						<div class="card__head"><h2 class="card__title">إيقاف طارئ</h2></div>
+						<p class="card__note">يصفّر الكميات على نون وأمازون فورًا. اضغط باستمرار للتأكيد.</p>
+						<button class="hold ${s.panic ? "is-on" : ""}" data-act="panic-hold" aria-pressed="${s.panic}">
+							<span class="hold__fill" aria-hidden="true"></span>
+							<span class="hold__label">${s.panic ? "إلغاء الإيقاف الطارئ" : "إيقاف طارئ"}</span>
+							<span class="hold__hint">اضغط باستمرار ٥ ثوانٍ</span>
+						</button>
+					</div>`
+							: ""
+					}
 					<div class="card">
 						<div class="card__head"><h2 class="card__title">إدارة باقي البيانات</h2></div>
 						<div class="linkbtns">
@@ -586,27 +751,8 @@ import "../../styles/admin.css";
 								<span class="linkbtn__go" aria-hidden="true">↗</span>
 							</a>
 						</div>
-						<p class="card__note">عدّل العناوين والأوصاف والصور والحالة من هناك. الموقع يعرض نفس المنتج، وهذا اللوح للمخزون والسعر فقط.</p>
+						<p class="card__note">العناوين والأوصاف والصور والحالة تُدار من هناك.</p>
 					</div>
-					${
-						s
-							? `<div class="card">
-						<div class="card__head"><h2 class="card__title">سياسة المخزون</h2></div>
-						<div class="seg" style="margin-top:12px" role="group" aria-label="قناة الأولوية">
-							<button class="seg__opt" data-act="priority" data-ch="amazon" aria-pressed="${s.priority_channel === "amazon"}">أولوية أمازون</button>
-							<button class="seg__opt" data-act="priority" data-ch="noon" aria-pressed="${s.priority_channel === "noon"}">أولوية نون</button>
-						</div>
-						<div class="switch" style="margin-top:6px">
-							<div class="switch__text"><p class="switch__title">تشغيل المزامنة</p><p class="switch__hint">عند الإيقاف يظهر المنتج «نفد» على القناتين.</p></div>
-							<button class="toggle" data-act="sync" aria-pressed="${s.sync_enabled}" aria-label="تشغيل المزامنة"></button>
-						</div>
-						<div class="switch">
-							<div class="switch__text"><p class="switch__title">إيقاف طارئ</p><p class="switch__hint">يصفّر الكميات على القناتين فورًا.</p></div>
-							<button class="toggle toggle--danger" data-act="panic" aria-pressed="${s.panic}" aria-label="إيقاف طارئ"></button>
-						</div>
-					</div>`
-							: ""
-					}
 					<button class="btn btn--ghost btn--block" data-act="signout">تسجيل الخروج</button>`;
 			}
 
@@ -617,25 +763,35 @@ import "../../styles/admin.css";
 				const act = el.dataset.act;
 				if (act === "tab") {
 					state.view = el.dataset.view as View;
+					state.notice = "";
 					render();
 					return;
 				}
 				if (act === "inc" || act === "dec") {
 					const id = el.dataset.id as string;
+					const field = el.dataset.field as string;
 					const v = state.variants.find((x) => x.id === id);
-					if (v) setStock(id, v.stock + (act === "inc" ? 1 : -1));
+					if (v) setStockField(id, field, Number((v as unknown as Record<string, number>)[field] ?? 0) + (act === "inc" ? 1 : -1));
 					return;
 				}
-				if (act === "priority") {
-					void saveSettings({ priority_channel: el.dataset.ch as "noon" | "amazon" });
+				if (act === "save") {
+					void saveAll();
+					return;
+				}
+				if (act === "discard") {
+					discardChanges();
+					return;
+				}
+				if (act === "auto-stock") {
+					void setAutoStock(el.dataset.on === "1");
+					return;
+				}
+				if (act === "auto-price") {
+					void setAutoPrice(!state.settings?.auto_price);
 					return;
 				}
 				if (act === "sync") {
 					void saveSettings({ sync_enabled: !state.settings?.sync_enabled });
-					return;
-				}
-				if (act === "panic") {
-					void togglePanic(!state.settings?.panic);
 					return;
 				}
 				if (act === "demo") {
@@ -652,27 +808,17 @@ import "../../styles/admin.css";
 				}
 			});
 
-			document.addEventListener("input", (ev) => {
-				const el = ev.target as HTMLElement;
-				if (el.dataset?.role === "price") {
-					const pid = el.dataset.id as string;
-					const val = Number((el as HTMLInputElement).value);
-					if (Number.isFinite(val)) queuePrice(pid, Math.max(0, val));
-				}
-			});
-
 			document.addEventListener("change", (ev) => {
 				const el = ev.target as HTMLElement;
-				if (el.dataset?.role === "stock") {
-					const id = el.dataset.id as string;
-					const val = Number((el as HTMLInputElement).value);
-					setStock(id, Number.isFinite(val) ? val : 0);
-					return;
-				}
 				if (el.dataset?.role === "price") {
 					const pid = el.dataset.id as string;
-					const val = Number((el as HTMLInputElement).value);
-					if (Number.isFinite(val)) queuePrice(pid, Math.max(0, val));
+					const field = el.dataset.field as string;
+					setPriceField(pid, field, Number((el as HTMLInputElement).value));
+					return;
+				}
+				if (el.dataset?.field && el.dataset?.id && el.classList.contains("step__val")) {
+					const id = el.dataset.id as string;
+					setStockField(id, el.dataset.field as string, Number((el as HTMLInputElement).value));
 				}
 			});
 
@@ -682,6 +828,61 @@ import "../../styles/admin.css";
 				ev.preventDefault();
 				const fd = new FormData(form);
 				void signIn(String(fd.get("email") ?? ""), String(fd.get("password") ?? ""));
+			});
+
+			/* ---------- panic hold ---------- */
+			let holding: { el: HTMLElement; start: number; timer: number } | null = null;
+
+			function startHold(el: HTMLElement) {
+				if (holding) return;
+				if (!state.settings) return;
+				el.style.setProperty("--p", "0");
+				holding = {
+					el,
+					start: performance.now(),
+					timer: window.setInterval(() => {
+						if (!holding) return;
+						const p = Math.min(1, (performance.now() - holding.start) / HOLD_MS);
+						holding.el.style.setProperty("--p", String(p));
+						if (p >= 1) {
+							const done = holding.el;
+							endHold();
+							void togglePanic();
+							done.style.setProperty("--p", "0");
+						}
+					}, 50),
+				};
+			}
+
+			function endHold() {
+				if (!holding) return;
+				clearInterval(holding.timer);
+				holding.el.style.setProperty("--p", "0");
+				holding.el.classList.remove("is-holding");
+				holding = null;
+			}
+
+			document.addEventListener("pointerdown", (ev) => {
+				const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act="panic-hold"]');
+				if (!el) return;
+				ev.preventDefault();
+				el.classList.add("is-holding");
+				startHold(el);
+			});
+			document.addEventListener("pointerup", endHold);
+			document.addEventListener("pointercancel", endHold);
+			window.addEventListener("blur", endHold);
+
+			document.addEventListener("keydown", (ev) => {
+				if (ev.key !== " " && ev.key !== "Enter") return;
+				const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act="panic-hold"]');
+				if (!el || ev.repeat) return;
+				ev.preventDefault();
+				el.classList.add("is-holding");
+				startHold(el);
+			});
+			document.addEventListener("keyup", (ev) => {
+				if (ev.key === " " || ev.key === "Enter") endHold();
 			});
 
 			/* ---------- auth ---------- */
@@ -713,6 +914,8 @@ import "../../styles/admin.css";
 				state.products = [];
 				state.variants = [];
 				state.images = [];
+				state.pendingStock = {};
+				state.pendingPrice = {};
 				state.error = "";
 				state.notice = "";
 				render();

@@ -110,6 +110,12 @@ create table if not exists public.variants (
   colour_en text,
   colour_hex text,
   barcode text,
+  -- Per-channel listed quantities used when settings.auto_stock = false.
+  noon_qty integer check (noon_qty >= 0),
+  amazon_qty integer check (amazon_qty >= 0),
+  -- Per-channel price overrides used when settings.auto_price = false.
+  noon_price numeric(10, 2) check (noon_price >= 0),
+  amazon_price numeric(10, 2) check (amazon_price >= 0),
   price numeric(10, 2) not null check (price >= 0),
   cost numeric(10, 2) check (cost >= 0),
   stock integer not null default 0 check (stock >= 0),
@@ -265,6 +271,10 @@ create table if not exists public.settings (
   priority_channel public.channel_code not null default 'amazon',
   sync_enabled boolean not null default true,
   panic boolean not null default false,
+  -- false = set each channel's quantity by hand (default).
+  auto_stock boolean not null default false,
+  -- true = one price fills both channels (default).
+  auto_price boolean not null default true,
   updated_at timestamptz not null default now()
 );
 
@@ -338,15 +348,23 @@ select
   s.priority_channel,
   case
     when not s.sync_enabled or s.panic then 0
-    when v.available >= 2 then v.available
-    when v.available = 1 and s.priority_channel = 'noon' then 1
-    else 0
+    when s.auto_stock then
+      case
+        when v.available >= 2 then v.available
+        when v.available = 1 and s.priority_channel = 'noon' then 1
+        else 0
+      end
+    else coalesce(v.noon_qty, 0)
   end as noon_qty,
   case
     when not s.sync_enabled or s.panic then 0
-    when v.available >= 2 then v.available
-    when v.available = 1 and s.priority_channel = 'amazon' then 1
-    else 0
+    when s.auto_stock then
+      case
+        when v.available >= 2 then v.available
+        when v.available = 1 and s.priority_channel = 'amazon' then 1
+        else 0
+      end
+    else coalesce(v.amazon_qty, 0)
   end as amazon_qty
 from public.variants v
 cross join public.settings s
@@ -391,6 +409,10 @@ begin
      and new.reserved is not distinct from old.reserved
      and new.safety_stock is not distinct from old.safety_stock
      and new.price is not distinct from old.price
+     and new.noon_qty is not distinct from old.noon_qty
+     and new.amazon_qty is not distinct from old.amazon_qty
+     and new.noon_price is not distinct from old.noon_price
+     and new.amazon_price is not distinct from old.amazon_price
      and new.is_active is not distinct from old.is_active
      and new.stock_group is not distinct from old.stock_group
      and new.is_stock_owner is not distinct from old.is_stock_owner then
@@ -414,8 +436,9 @@ $$;
 
 drop trigger if exists variants_enqueue_sync on public.variants;
 create trigger variants_enqueue_sync
-  after insert or update of stock, reserved, safety_stock, price, is_active,
-    stock_group, is_stock_owner
+  after insert or update of stock, reserved, safety_stock, price,
+    noon_qty, amazon_qty, noon_price, amazon_price,
+    is_active, stock_group, is_stock_owner
   on public.variants
   for each row execute function public.enqueue_variant_sync();
 

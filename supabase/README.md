@@ -94,12 +94,24 @@ no stock of its own; `public_stock` reads the owner's availability.
 
 `available = greatest(stock - reserved - safety_stock, 0)`.
 
-`channel_quantities` applies the approved priority mirror:
+**Stock mode** (`settings.auto_stock`):
 
-- `available >= 2` → full quantity on both channels.
-- `available = 1` → priority channel gets 1, the other gets 0.
-- `available = 0` → both 0.
-- `sync_enabled = false` or `panic = true` → both 0.
+- **Manual (default, `false`)** — you set `variants.noon_qty` and
+  `variants.amazon_qty` for each size by hand. `channel_quantities` returns those
+  numbers. Keep noon + Amazon ≤ your physical stock.
+- **Auto (`true`)** — the priority mirror computes both channels from
+  `available`:
+
+  - `available >= 2` → full quantity on both channels.
+  - `available = 1` → priority channel gets 1, the other gets 0.
+  - `available = 0` → both 0.
+  - `sync_enabled = false` or `panic = true` → both 0.
+
+**Price mode** (`settings.auto_price`):
+
+- **Auto (default, `true`)** — `variants.price` is sent to both channels.
+- **Manual (`false`)** — `variants.noon_price` / `variants.amazon_price` override
+  the single price per channel.
 
 `public_stock` exposes only `in_stock` / `low_stock` / `sold_out` — never exact
 counts, prices, cost, or SKUs.

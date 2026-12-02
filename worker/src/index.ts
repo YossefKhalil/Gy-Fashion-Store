@@ -68,15 +68,20 @@ async function resolveTarget(env: Env, job: Job) {
 			env,
 			`variant_channels?select=external_sku&variant_id=eq.${job.variant_id}&channel_code=eq.${job.channel_code}`,
 		),
-		sb<Array<{ price: number }>>(env, `variants?select=price&id=eq.${job.variant_id}`),
+		sb<Array<{ price: number; noon_price: number | null; amazon_price: number | null }>>(
+			env,
+			`variants?select=price,noon_price,amazon_price&id=eq.${job.variant_id}`,
+		),
 	]);
 	const row = quantities[0];
+	const variantRow = variants[0];
 	const external_sku = mapping[0]?.external_sku?.trim() || null;
 	if (!external_sku) throw new Error(`external_sku is empty for ${job.channel_code} — map it in variant_channels`);
 	if (!row) throw new Error("variant is not a stock owner (no channel_quantities row)");
+	const channelPrice = job.channel_code === "noon" ? variantRow?.noon_price : variantRow?.amazon_price;
 	return {
 		external_sku,
-		price: Number(variants[0]?.price ?? 0),
+		price: Number(channelPrice ?? variantRow?.price ?? 0),
 		quantity: job.channel_code === "noon" ? row.noon_qty : row.amazon_qty,
 	};
 }

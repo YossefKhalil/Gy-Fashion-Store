@@ -29,7 +29,10 @@ Supabase  variants ──trigger──► sync_jobs (queued)
   `reserved`, `safety_stock`, `price`, `is_active`, `stock_group` or
   `is_stock_owner` queues one `stock` and one `price` job per active channel.
 - **Priority mirror already exists** (`channel_quantities`): decide the per-channel
-  quantity *in the database*, never in the Worker. The Worker reads it.
+  quantity *in the database*, never in the Worker. By default each channel's
+  quantity is set by hand in the admin; when `settings.auto_stock = true` the view
+  computes the mirror instead. Prices follow `settings.auto_price` the same way.
+  The Worker reads the view.
 - **Dedupe already exists**: one live job per variant/channel/kind.
 
 The Worker only needs: claim job → read the target quantity/price → call the
@@ -147,8 +150,8 @@ POST /pricing/v1/pricing/upsert
 | `variant_channels.external_sku` | `partner_sku` |
 | `NOON_WAREHOUSE_CODE` | `warehouse_code` |
 | `channels` row `noon` | `country_code = "eg"` |
-| `variants.price` | `price` |
-| `channel_quantities.noon_qty` | `qty` |
+| `variants.price` (or `noon_price` when `auto_price = false`) | `price` |
+| `channel_quantities.noon_qty` (manual or mirrored) | `qty` |
 
 `external_id` on noon holds noon's own product code (e.g.
 `ZE19A32E179C3F92B2891Z`) and is not needed to push stock/price.
@@ -274,8 +277,8 @@ never a constraint; still, batch sequentially rather than in parallel.
 | --- | --- |
 | `variant_channels.external_sku` | `{sku}` in the path (your seller SKU) |
 | `variant_channels.external_id` | ASIN (reference only) |
-| `variants.price` | `purchasable_offer.our_price` |
-| `channel_quantities.amazon_qty` | `fulfillment_availability.quantity` |
+| `variants.price` (or `amazon_price` when `auto_price = false`) | `purchasable_offer.our_price` |
+| `channel_quantities.amazon_qty` (manual or mirrored) | `fulfillment_availability.quantity` |
 
 ---
 
