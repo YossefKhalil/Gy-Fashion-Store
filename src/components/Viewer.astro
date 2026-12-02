@@ -198,6 +198,7 @@ const first = colorways[defaultIndex];
 						</span>
 						<span aria-hidden="true">↗</span>
 					</a>
+					{waHref && (
 					<a class="drawer__link" href={waHref} target="_blank" rel="noopener">
 						<span class="drawer__link-label">
 							<BrandIcon brand="whatsapp" class="drawer__link-icon" />
@@ -205,6 +206,7 @@ const first = colorways[defaultIndex];
 						</span>
 						<span aria-hidden="true">↗</span>
 					</a>
+					)}
 				</div>
 				<p class="drawer__note">{t.drawer.cod}</p>
 			</div>
@@ -237,7 +239,7 @@ const first = colorways[defaultIndex];
 		<div class="drawer__links">
 			<a class="drawer__link" href={first.amazonUrl} target="_blank" rel="noopener">{t.drawer.amazon}</a>
 			<a class="drawer__link" href={first.noonUrl} target="_blank" rel="noopener">{t.drawer.noon}</a>
-			<a class="drawer__link" href={waHref} target="_blank" rel="noopener">{t.drawer.whatsapp}</a>
+			{waHref && <a class="drawer__link" href={waHref} target="_blank" rel="noopener">{t.drawer.whatsapp}</a>}
 		</div>
 		<p class="drawer__note">{t.drawer.cod}</p>
 		<p class="drawer__note">{lang === "ar" ? "ألوان: " : "Colours: "}{colorways.map((c) => c.name[lang]).join(" · ")}</p>

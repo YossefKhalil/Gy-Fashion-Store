@@ -61,10 +61,12 @@ const waHref = whatsappHref(lang);
 			</div>
 
 			<p class="subscribe__privacy">{t.subscribe.privacy}</p>
-			<a class="subscribe__contact" href={waHref} target="_blank" rel="noopener">
-				<BrandIcon brand="whatsapp" class="subscribe__contact-icon" />
-				<span>{t.subscribe.contact}</span>
-			</a>
+			{waHref && (
+				<a class="subscribe__contact" href={waHref} target="_blank" rel="noopener">
+					<BrandIcon brand="whatsapp" class="subscribe__contact-icon" />
+					<span>{t.subscribe.contact}</span>
+				</a>
+			)}
 		</div>
 	</div>
 </section>

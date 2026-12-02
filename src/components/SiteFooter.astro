@@ -38,7 +38,7 @@ const waHref = whatsappHref(lang);
 			</div>
 			<div class="site-footer__col">
 				<p class="site-footer__label">{t.footer.contact}</p>
-				<a href={waHref} target="_blank" rel="noopener">{t.footer.whatsapp} ↗</a>
+				{waHref && <a href={waHref} target="_blank" rel="noopener">{t.footer.whatsapp} ↗</a>}
 				<a href={subscribeHref}>{t.subscribe.button}</a>
 			</div>
 		</nav>

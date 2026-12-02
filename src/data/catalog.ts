@@ -1,9 +1,14 @@
 export type Lang = "ar" | "en";
 
+// Digits only (no "+"), e.g. "201223755058". Configured via PUBLIC_WHATSAPP_NUMBER
+// at build time so the number is never hardcoded in source. If empty, the
+// WhatsApp links are not rendered.
+const whatsappNumber = String(import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "").replace(/[^\d]/g, "");
+
 export const site = {
 	name: "GY Fashion",
 	legalName: "GY Fashion",
-	whatsappNumber: "201000000000", // TODO: replace with the real WhatsApp Business number
+	whatsappNumber,
 	github: "https://github.com/YossefKhalil/Gy-Fashion-Store",
 	store: {
 		amazon: "https://www.amazon.eg/s?i=merchant-items&me=AOCZPPPPEXZY4&language=en",
@@ -343,6 +348,7 @@ export const getCopy = (lang: Lang) => copy[lang] as unknown as Copy;
 export const formatPrice = (value: number, lang: Lang) => getCopy(lang).price(value);
 
 export const whatsappHref = (lang: Lang, number = site.whatsappNumber) => {
+	if (!number) return "";
 	const message = lang === "ar" ? "مرحبًا GY، أحتاج مساعدة في المقاس." : "Hi GY, I need help with sizing.";
 	return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 };

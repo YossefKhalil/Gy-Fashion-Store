@@ -114,13 +114,15 @@ const channels = [
 				</div>
 			))}
 
-			<a class="buy buy--whatsapp" href={waHref} target="_blank" rel="noopener">
-				<span class="buy__brand">
-					<BrandIcon brand="whatsapp" class="buy__logo buy__logo--wa" />
-					<span>{t.productPage.whatsapp}</span>
-				</span>
-				<span class="buy__arrow" aria-hidden="true">↗</span>
-			</a>
+			{waHref && (
+				<a class="buy buy--whatsapp" href={waHref} target="_blank" rel="noopener">
+					<span class="buy__brand">
+						<BrandIcon brand="whatsapp" class="buy__logo buy__logo--wa" />
+						<span>{t.productPage.whatsapp}</span>
+					</span>
+					<span class="buy__arrow" aria-hidden="true">↗</span>
+				</a>
+			)}
 		</div>
 
 		<section class="product__section" id="sizes">
