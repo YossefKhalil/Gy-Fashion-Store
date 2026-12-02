@@ -853,18 +853,24 @@ import "../../styles/admin.css";
 					</nav>`;
 			}
 
-			function autoPanel() {
+			function priorityRow() {
 				const s = c();
 				const p = state.settings?.priority_channel;
 				const mode = stockMode();
-				return `<div class="priority">
-					<div class="priority__row">
-						<span class="priority__label">${esc(mode === "split" ? s.stock.prioritySplit : s.stock.priority)}</span>
-						<div class="seg seg--sm" role="group">
-							<button class="seg__opt" data-act="priority" data-ch="amazon" aria-pressed="${p === "amazon"}">${esc(s.common.amazon)}</button>
-							<button class="seg__opt" data-act="priority" data-ch="noon" aria-pressed="${p === "noon"}">${esc(s.common.noon)}</button>
-						</div>
+				return `<div class="priority__row">
+					<span class="priority__label">${esc(mode === "split" ? s.stock.prioritySplit : s.stock.priority)}</span>
+					<div class="seg seg--sm" role="group">
+						<button class="seg__opt" data-act="priority" data-ch="amazon" aria-pressed="${p === "amazon"}">${esc(s.common.amazon)}</button>
+						<button class="seg__opt" data-act="priority" data-ch="noon" aria-pressed="${p === "noon"}">${esc(s.common.noon)}</button>
 					</div>
+				</div>`;
+			}
+
+			function autoPanel() {
+				const s = c();
+				const mode = stockMode();
+				return `<div class="priority">
+					${priorityRow()}
 					<div class="priority__row">
 						<span class="priority__label">${esc(s.stock.mode)}</span>
 						<div class="seg seg--sm" role="group">
@@ -1002,6 +1008,7 @@ import "../../styles/admin.css";
 							<button class="seg__opt" data-act="stock-mode" data-mode="split" aria-pressed="${st.stock_mode === "split"}">${esc(s.more.split)}</button>
 						</div>
 						<p class="card__note">${esc(st.stock_mode === "split" ? s.more.splitHint : st.stock_mode === "mirror" ? s.more.mirrorHint : s.more.manualHint)}</p>
+						${st.stock_mode !== "manual" ? `<div class="mode-priority">${priorityRow()}</div>` : ""}
 					</div>
 					<div class="card">
 						<div class="switch">

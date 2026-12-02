@@ -756,6 +756,11 @@ body {
 	line-height: 1.6;
 	color: var(--adm-muted);
 }
+.mode-priority {
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px solid var(--adm-line);
+}
 .seg__opt {
 	border: 0;
 	background: none;
