@@ -104,12 +104,12 @@ const channels = [
 							.map((s) => `${t.productPage.sizeLabel} ${s.label[lang]}`)
 							.join(" · ")} — ${t.productPage.viewGuide}`}
 					>
+						<span class="buyunit__label" aria-hidden="true">{t.productPage.sizesShort}</span>
 						{sizes.map((s) => (
 							<span class="buyunit__cell" data-size={s.label.en} data-state="in" aria-hidden="true">
 								<span class="buyunit__num">{s.label[lang]}</span>
 							</span>
 						))}
-						<span class="buyunit__label" aria-hidden="true">{t.productPage.sizesShort}</span>
 					</a>
 				</div>
 			))}
