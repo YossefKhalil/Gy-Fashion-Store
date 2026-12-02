@@ -1,0 +1,127 @@
+---
+import {
+	colorways,
+	imageDims,
+	sizes,
+	getCopy,
+	formatPrice,
+	productHref,
+	type Lang,
+} from "../data/catalog";
+
+interface Props {
+	lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = getCopy(lang);
+---
+
+<section class="shop" id="shop" data-shop aria-labelledby="shop-title">
+	<div class="shop__head">
+		<div class="shop__intro">
+			<p class="eyebrow">{t.shop.eyebrow}</p>
+			<h2 class="shop__title" id="shop-title">{t.shop.title}</h2>
+			<p class="shop__lead">{t.shop.lead}</p>
+		</div>
+		<div class="shop__controls">
+			<button class="shop__arrow" type="button" data-shop-prev aria-label={t.prev}>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+					<path d="M15 5 8 12l7 7" stroke-linecap="round" stroke-linejoin="round" />
+				</svg>
+			</button>
+			<button class="shop__arrow" type="button" data-shop-next aria-label={t.next}>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+					<path d="m9 5 7 7-7 7" stroke-linecap="round" stroke-linejoin="round" />
+				</svg>
+			</button>
+		</div>
+	</div>
+
+	<div class="shop__rail" data-shop-rail role="region" aria-label={t.shop.allColours} tabindex="0">
+		<ul class="shop__track">
+			{colorways.map((c, i) => {
+				const href = productHref(c.id, lang);
+				return (
+					<li class="card">
+						<a class="card__media" href={href} aria-label={`${c.name[lang]} — ${formatPrice(c.price, lang)}`}>
+							<img
+								src={c.image}
+								alt={c.alt[lang]}
+								width={imageDims[c.id][0]}
+								height={imageDims[c.id][1]}
+								loading={i < 2 ? "eager" : "lazy"}
+								decoding="async"
+							/>
+						</a>
+						<div class="card__body">
+							<div class="card__row">
+								<h3 class="card__name">{c.name[lang]}</h3>
+								<p class="card__price">{formatPrice(c.price, lang)}</p>
+							</div>
+							<a class="card__more" href={href}>
+								<span>{t.shop.more}</span>
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+									<path d="M5 12h13M12 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" />
+								</svg>
+							</a>
+						</div>
+					</li>
+				);
+			})}
+		</ul>
+	</div>
+
+	<div class="shop__sizes" id="sizes">
+		<div class="sizes__head">
+			<div>
+				<p class="eyebrow">{t.shop.soldOn}</p>
+				<h3 class="sizes__title">{t.shop.sizesTitle}</h3>
+			</div>
+			<p class="sizes__lead">{t.shop.sizesLead}</p>
+		</div>
+		<table class="spec spec--shop">
+			<thead>
+				<tr>
+					<th scope="col">{t.drawer.size}</th>
+					<th scope="col">{t.drawer.age}</th>
+					<th scope="col">{t.drawer.length}</th>
+					<th scope="col">{t.drawer.chest}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{sizes.map((s) => (
+					<tr>
+						<td>{s.label[lang]}</td>
+						<td>{s.age[lang]}</td>
+						<td class="num">{s.length}</td>
+						<td class="num">{s.chest}</td>
+					</tr>
+				))}
+			</tbody>
+		</table>
+		<p class="sizes__note">{t.shop.sizesNote} · {t.drawer.unit}</p>
+	</div>
+</section>
+
+<script>
+	const shop = document.querySelector<HTMLElement>("[data-shop]");
+	if (shop) {
+		const rail = shop.querySelector<HTMLElement>("[data-shop-rail]");
+		const step = () => {
+			const card = rail?.querySelector<HTMLElement>(".card");
+			return card ? card.getBoundingClientRect().width + 12 : (rail?.clientWidth ?? 320) * 0.8;
+		};
+		const move = (direction: number) => {
+			if (!rail) return;
+			const rtl = document.documentElement.dir === "rtl";
+			rail.scrollBy({ left: direction * (rtl ? -1 : 1) * step(), behavior: "smooth" });
+		};
+		shop.querySelectorAll<HTMLElement>("[data-shop-prev]").forEach((b) =>
+			b.addEventListener("click", () => move(-1)),
+		);
+		shop.querySelectorAll<HTMLElement>("[data-shop-next]").forEach((b) =>
+			b.addEventListener("click", () => move(1)),
+		);
+	}
+</script>

@@ -1,13 +1,15 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import HomePage from "../../components/HomePage.astro";
+import Viewer from "../../components/Viewer.astro";
+import Shop from "../../components/Shop.astro";
+import Subscribe from "../../components/Subscribe.astro";
+import SiteFooter from "../../components/SiteFooter.astro";
+import { copy } from "../../data/catalog";
 ---
 
-<BaseLayout
-	lang="en"
-	altHref="/"
-	title="GY Fashion — Quiet elegance from Cairo"
-	description="Limited pieces, made slowly in Egypt. Shop GY on noon and Amazon Egypt."
->
-	<HomePage lang="en" />
+<BaseLayout lang="en" title={copy.en.meta.title} description={copy.en.meta.description} altHref="/">
+	<Viewer lang="en" />
+	<Shop lang="en" />
+	<Subscribe lang="en" />
+	<SiteFooter lang="en" />
 </BaseLayout>

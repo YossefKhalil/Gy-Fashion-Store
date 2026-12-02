@@ -1,0 +1,250 @@
+---
+import {
+	colorways,
+	product,
+	sizes,
+	imageDims,
+	getCopy,
+	formatPrice,
+	productHref,
+	whatsappHref,
+	type Lang,
+	type Colorway,
+} from "../data/catalog";
+import SiteFooter from "./SiteFooter.astro";
+
+interface Props {
+	lang: Lang;
+	colorway: Colorway;
+}
+
+const { lang, colorway } = Astro.props;
+const t = getCopy(lang);
+const home = lang === "ar" ? "/" : "/en/";
+const shopHref = `${home}#shop`;
+const altHref = productHref(colorway.id, lang === "ar" ? "en" : "ar");
+const waHref = whatsappHref(lang);
+const priceLabel = formatPrice(colorway.price, lang);
+const [imgW, imgH] = imageDims[colorway.id];
+const channels = [
+	{ key: "amazon", url: colorway.amazonUrl ?? "", label: t.productPage.amazon },
+	{ key: "noon", url: colorway.noonUrl ?? "", label: t.productPage.noon },
+].filter((channel) => channel.url);
+---
+
+<div class="product-page">
+<header class="product-bar">
+	<a class="product-bar__brand" href={home} aria-label="GY Fashion">
+		<img src="/logo.png" alt="GY Fashion" width="120" height="30" />
+	</a>
+	<a class="product-bar__back" href={shopHref}>
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+			<path d="M15 5 8 12l7 7" stroke-linecap="round" stroke-linejoin="round" />
+		</svg>
+		<span>{t.productPage.back}</span>
+	</a>
+	<a class="product-bar__lang" href={altHref} hreflang={lang === "ar" ? "en" : "ar"}>{t.langLabel}</a>
+</header>
+
+<div class="product">
+	<div class="product__media">
+		<img
+			src={colorway.image}
+			alt={colorway.alt[lang]}
+			width={imgW}
+			height={imgH}
+			loading="eager"
+			decoding="async"
+		/>
+	</div>
+
+	<div class="product__info">
+		<p class="eyebrow">{product.drop[lang]}</p>
+		<h1 class="product__title">
+			{product.line[lang]}{" "}
+			<span class="product__title-colour">{colorway.name[lang]}</span>
+		</h1>
+		<p class="product__price">{priceLabel}</p>
+		<p class="product__price-note">{t.productPage.priceNote}</p>
+		<p class="product__desc">{t.productPage.description}</p>
+
+		<div class="product__buy">
+			{channels.map((channel) => (
+				<div class:list={["buy-block", `buy-block--${channel.key}`]}>
+					<a
+						class:list={["buy", `buy--${channel.key}`]}
+						href={channel.url}
+						target="_blank"
+						rel="noopener"
+					>
+						<span class="buy__brand">
+							{channel.key === "amazon" ? (
+								<span class="buy__amazon" aria-hidden="true">
+									<span>amazon</span>
+									<svg class="buy__smile" viewBox="0 0 30 8" fill="none">
+										<path d="M1 1.2c5.6 4.8 18.8 5.3 27 1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+										<path d="m26.4.4 3.2 1.7-2 2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+									</svg>
+								</span>
+							) : (
+								<span class="buy__noon" aria-hidden="true">noon</span>
+							)}
+							<span>{channel.label}</span>
+						</span>
+						<span class="buy__arrow" aria-hidden="true">↗</span>
+					</a>
+
+					<div
+						class:list={["stock-panel", `stock-panel--${channel.key}`]}
+						data-stock-panel={channel.key}
+						data-colour={colorway.name.en}
+						data-size-label={t.productPage.sizeLabel}
+						data-in-label={t.productPage.inStock}
+						data-low-label={t.productPage.lowStock}
+						data-out-label={t.productPage.soldOut}
+						data-default-label={t.productPage.selectSize}
+					>
+						<div class="stock-panel__head">
+							<span>{t.productPage.availableSizes}</span>
+							<span class="stock-panel__note">{t.productPage.stockNote}</span>
+						</div>
+						<div class="stock-panel__sizes" role="group" aria-label={t.productPage.availableSizes}>
+							{sizes.map((s) => (
+								<button
+									class="size-chip"
+									type="button"
+									data-size={s.label.en}
+									data-state="in"
+									aria-pressed="false"
+								>
+									<span>{s.label[lang]}</span>
+									<span class="size-chip__dot" aria-hidden="true"></span>
+								</button>
+							))}
+						</div>
+						<p class="stock-panel__status" data-stock-status aria-live="polite">
+							{t.productPage.selectSize}
+						</p>
+					</div>
+				</div>
+			))}
+
+			<a class="buy buy--ghost" href={waHref} target="_blank" rel="noopener">
+				<span>{t.productPage.whatsapp}</span>
+				<span aria-hidden="true">↗</span>
+			</a>
+		</div>
+		<p class="product__note">{t.drawer.cod}</p>
+
+		<section class="product__section" id="sizes">
+			<h2 class="product__section-title">{t.shop.sizesTitle}</h2>
+			<table class="spec spec--page">
+				<thead>
+					<tr>
+						<th scope="col">{t.drawer.size}</th>
+						<th scope="col">{t.drawer.age}</th>
+						<th scope="col">{t.drawer.length}</th>
+						<th scope="col">{t.drawer.chest}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{sizes.map((s) => (
+						<tr>
+							<td>{s.label[lang]}</td>
+							<td>{s.age[lang]}</td>
+							<td class="num">{s.length}</td>
+							<td class="num">{s.chest}</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+			<p class="product__note">{t.productPage.sizeNote} · {t.drawer.unit}</p>
+		</section>
+
+		<section class="product__section">
+			<h2 class="product__section-title">{t.productPage.colour}</h2>
+			<ul class="colour-list">
+				{colorways.map((c) => (
+					<li>
+						<a
+							class:list={["colour-link", c.id === colorway.id && "is-current"]}
+							href={productHref(c.id, lang)}
+							aria-current={c.id === colorway.id ? "page" : undefined}
+						>
+							<span class="colour-link__dot" style={`--chip:${c.chip};`} aria-hidden="true"></span>
+							<span>{c.name[lang]}</span>
+						</a>
+					</li>
+				))}
+			</ul>
+		</section>
+	</div>
+</div>
+
+<SiteFooter lang={lang} altHref={altHref} />
+</div>
+
+<script>
+	const panels = Array.from(document.querySelectorAll<HTMLElement>("[data-stock-panel]"));
+
+	if (panels.length) {
+		const statusFor = (panel: HTMLElement, state: string) => {
+			const map: Record<string, string | undefined> = {
+				in: panel.dataset.inLabel,
+				low: panel.dataset.lowLabel,
+				out: panel.dataset.outLabel,
+			};
+			return map[state] ?? map.in ?? "";
+		};
+
+		panels.forEach((panel) => {
+			const status = panel.querySelector<HTMLElement>("[data-stock-status]");
+			panel.querySelectorAll<HTMLButtonElement>(".size-chip").forEach((chip) => {
+				chip.addEventListener("click", () => {
+					if (chip.dataset.state === "out") return;
+					panel.querySelectorAll<HTMLButtonElement>(".size-chip").forEach((other) => {
+						other.setAttribute("aria-pressed", "false");
+					});
+					chip.setAttribute("aria-pressed", "true");
+					const label = chip.querySelector("span")?.textContent?.trim() ?? "";
+					if (status) {
+						status.textContent = `${panel.dataset.sizeLabel ?? ""} ${label} · ${statusFor(panel, chip.dataset.state ?? "in")}`;
+					}
+				});
+			});
+		});
+
+		const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL;
+		const supabaseKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+
+		if (supabaseUrl && supabaseKey) {
+			const colour = panels[0].dataset.colour ?? "";
+			const query = `select=size,noon_status,amazon_status&colour_en=eq.${encodeURIComponent(colour)}`;
+
+			fetch(`${supabaseUrl}/rest/v1/public_channel_stock?${query}`, {
+				headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
+			})
+				.then((response) => (response.ok ? response.json() : []))
+				.then((rows: Array<Record<string, string>>) => {
+					if (!Array.isArray(rows)) return;
+					panels.forEach((panel) => {
+						const field = panel.dataset.stockPanel === "amazon" ? "amazon_status" : "noon_status";
+						panel.querySelectorAll<HTMLButtonElement>(".size-chip").forEach((chip) => {
+							const row = rows.find((item) => String(item.size) === chip.dataset.size);
+							if (!row) return;
+							const state =
+								row[field] === "in_stock" ? "in" : row[field] === "low_stock" ? "low" : "out";
+							chip.dataset.state = state;
+							if (state === "out") {
+								chip.disabled = true;
+								chip.setAttribute("aria-disabled", "true");
+							}
+						});
+					});
+				})
+				.catch(() => {
+					/* keep the catalogue defaults if the live check fails */
+				});
+		}
+	}
+</script>

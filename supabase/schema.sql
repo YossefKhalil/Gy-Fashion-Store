@@ -1,24 +1,58 @@
--- GY Fashion — initial Supabase schema
--- Run this in the Supabase SQL editor.
---
--- The public site can keep using local data until the admin is connected.
--- The admin/PIM and sync worker use the tables below.
---
--- After creating your admin user in Supabase Auth, run:
---   insert into public.admin_users (user_id, email)
---   values ('<auth-user-uuid>', '<email>')
---   on conflict (user_id) do nothing;
-
-create extension if not exists "pgcrypto";
+-- GY Fashion — Supabase schema (initial)
+-- Run once in the Supabase SQL editor on a fresh project.
+-- Single-admin PIM + priority-mirror stock + sync queue.
+-- No checkout, no cart, no order fulfilment.
+-- gen_random_uuid() is built into Postgres 13+, so no extension is required.
 
 -- ---------------------------------------------------------------------------
--- Admin access
+-- Enums
 -- ---------------------------------------------------------------------------
 
+do $$ begin
+  create type public.product_status as enum ('draft', 'active', 'archived');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.channel_code as enum ('noon', 'amazon');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.sync_state as enum ('idle', 'pending', 'syncing', 'synced', 'error', 'disabled');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.sync_job_kind as enum ('stock', 'price', 'content', 'panic');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.sync_job_status as enum ('queued', 'running', 'done', 'failed', 'dead');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.order_status as enum ('new', 'seen', 'fulfilled', 'cancelled');
+exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------------
+
+create or replace function public.touch_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- The single admin allow-list. The boolean primary key allows exactly one row.
 create table if not exists public.admin_users (
-	user_id uuid primary key references auth.users (id) on delete cascade,
-	email text,
-	created_at timestamptz not null default now()
+  singleton boolean primary key default true check (singleton),
+  user_id uuid not null unique references auth.users (id) on delete cascade,
+  email text,
+  created_at timestamptz not null default now(),
+  last_login_at timestamptz
 );
 
 create or replace function public.is_admin()
@@ -28,73 +62,89 @@ stable
 security definer
 set search_path = public
 as $$
-	select exists (
-		select 1 from public.admin_users where user_id = auth.uid()
-	);
+  select exists (
+    select 1 from public.admin_users where user_id = auth.uid()
+  );
 $$;
 
 -- ---------------------------------------------------------------------------
--- Catalog
+-- Catalogue
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.products (
-	id uuid primary key default gen_random_uuid(),
-	slug text not null unique,
-	name_ar text not null,
-	name_en text not null,
-	description_ar text not null default '',
-	description_en text not null default '',
-	category_ar text not null default '',
-	category_en text not null default '',
-	status text not null default 'draft' check (status in ('draft', 'active', 'archived')),
-	featured boolean not null default false,
-	created_at timestamptz not null default now(),
-	updated_at timestamptz not null default now()
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  name_ar text not null,
+  name_en text not null,
+  description_ar text,
+  description_en text,
+  category text,
+  status public.product_status not null default 'draft',
+  featured boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 create table if not exists public.product_images (
-	id uuid primary key default gen_random_uuid(),
-	product_id uuid not null references public.products (id) on delete cascade,
-	url text not null,
-	alt_ar text not null default '',
-	alt_en text not null default '',
-	position integer not null default 0,
-	is_primary boolean not null default false,
-	created_at timestamptz not null default now()
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products (id) on delete cascade,
+  url text not null,
+  alt_ar text,
+  alt_en text,
+  position integer not null default 0,
+  is_primary boolean not null default false,
+  created_at timestamptz not null default now()
 );
 
-create index if not exists product_images_product_position_idx
-	on public.product_images (product_id, position);
+create unique index if not exists product_images_position_key
+  on public.product_images (product_id, position);
+create unique index if not exists product_images_one_primary
+  on public.product_images (product_id) where is_primary;
 
 create table if not exists public.variants (
-	id uuid primary key default gen_random_uuid(),
-	product_id uuid not null references public.products (id) on delete cascade,
-	sku text not null unique,
-	size text not null,
-	color text not null default 'Default',
-	barcode text,
-	price_egp numeric(10, 2) not null check (price_egp >= 0),
-	cost_egp numeric(10, 2) check (cost_egp >= 0),
-	stock_on_hand integer not null default 0 check (stock_on_hand >= 0),
-	stock_reserved integer not null default 0 check (stock_reserved >= 0),
-	safety_stock integer not null default 0 check (safety_stock >= 0),
-	is_active boolean not null default true,
-	created_at timestamptz not null default now(),
-	updated_at timestamptz not null default now(),
-	unique (product_id, size, color)
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products (id) on delete cascade,
+  sku text not null unique,
+  size text not null,
+  colour_ar text,
+  colour_en text,
+  colour_hex text,
+  barcode text,
+  price numeric(10, 2) not null check (price >= 0),
+  cost numeric(10, 2) check (cost >= 0),
+  stock integer not null default 0 check (stock >= 0),
+  reserved integer not null default 0 check (reserved >= 0),
+  safety_stock integer not null default 0 check (safety_stock >= 0),
+  is_active boolean not null default true,
+  -- Variants that share one physical stock pool (e.g. navy with yellow lining
+  -- and navy with red lining) use the same stock_group. Exactly one row in the
+  -- group is the stock owner; the others are display options.
+  stock_group text,
+  is_stock_owner boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- Sellable quantity after reservations and the optional buffer.
+  available integer generated always as (
+    greatest(stock - reserved - safety_stock, 0)
+  ) stored
 );
 
 create index if not exists variants_product_idx on public.variants (product_id);
-create index if not exists variants_active_idx on public.variants (is_active) where is_active;
+
+-- One stock owner per pool; display options point at the same group.
+create unique index if not exists variants_one_stock_owner
+  on public.variants ((coalesce(stock_group, sku)))
+  where is_stock_owner;
 
 -- ---------------------------------------------------------------------------
--- Marketplace mappings
+-- Channels and mappings
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.channels (
-	code text primary key,
-	name text not null,
-	is_active boolean not null default true
+  code public.channel_code primary key,
+  name text not null,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
 );
 
 insert into public.channels (code, name)
@@ -102,372 +152,299 @@ values ('noon', 'noon Egypt'), ('amazon', 'Amazon.eg')
 on conflict (code) do nothing;
 
 create table if not exists public.variant_channels (
-	id uuid primary key default gen_random_uuid(),
-	variant_id uuid not null references public.variants (id) on delete cascade,
-	channel_code text not null references public.channels (code),
-	external_sku text,
-	external_parent_sku text,
-	external_id text,
-	external_url text,
-	is_listed boolean not null default false,
-	sync_status text not null default 'pending' check (sync_status in ('pending', 'synced', 'error', 'paused')),
-	last_synced_at timestamptz,
-	last_error text,
-	created_at timestamptz not null default now(),
-	updated_at timestamptz not null default now(),
-	unique (variant_id, channel_code)
+  id uuid primary key default gen_random_uuid(),
+  variant_id uuid not null references public.variants (id) on delete cascade,
+  channel_code public.channel_code not null references public.channels (code),
+  external_sku text,
+  parent_sku text,
+  external_id text, -- ASIN on Amazon; noon SKU when different from external_sku
+  url text,
+  sync_state public.sync_state not null default 'idle',
+  remote_qty integer,
+  last_synced_at timestamptz,
+  last_error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (variant_id, channel_code)
 );
 
 create index if not exists variant_channels_channel_idx
-	on public.variant_channels (channel_code, sync_status);
+  on public.variant_channels (channel_code, sync_state);
 
 -- ---------------------------------------------------------------------------
--- Inventory
+-- Inventory and orders (notifications only)
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.inventory_ledger (
-	id uuid primary key default gen_random_uuid(),
-	variant_id uuid not null references public.variants (id) on delete cascade,
-	delta integer not null,
-	reason text not null,
-	channel_code text references public.channels (code),
-	reference text,
-	note text,
-	created_at timestamptz not null default now()
+  id bigint generated always as identity primary key,
+  variant_id uuid not null references public.variants (id) on delete cascade,
+  delta integer not null,
+  reason text not null,
+  channel_code public.channel_code references public.channels (code),
+  reference text,
+  actor uuid references auth.users (id),
+  created_at timestamptz not null default now()
 );
 
-create index if not exists inventory_ledger_variant_created_idx
-	on public.inventory_ledger (variant_id, created_at desc);
-
--- ---------------------------------------------------------------------------
--- Marketplace order notifications (not a fulfillment system)
--- ---------------------------------------------------------------------------
+create index if not exists inventory_ledger_variant_idx
+  on public.inventory_ledger (variant_id, created_at desc);
 
 create table if not exists public.channel_orders (
-	id uuid primary key default gen_random_uuid(),
-	channel_code text not null references public.channels (code),
-	external_order_id text not null,
-	status text not null default 'new',
-	total numeric(10, 2),
-	currency text not null default 'EGP',
-	placed_at timestamptz,
-	deep_link text,
-	payload jsonb not null default '{}'::jsonb,
-	acknowledged_at timestamptz,
-	created_at timestamptz not null default now(),
-	unique (channel_code, external_order_id)
+  id uuid primary key default gen_random_uuid(),
+  channel_code public.channel_code not null references public.channels (code),
+  external_order_id text not null,
+  variant_id uuid references public.variants (id) on delete set null,
+  external_sku text,
+  quantity integer not null default 1 check (quantity > 0),
+  status public.order_status not null default 'new',
+  deep_link text,
+  notified_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (channel_code, external_order_id)
 );
 
-create index if not exists channel_orders_created_idx
-	on public.channel_orders (created_at desc);
+create index if not exists channel_orders_status_idx
+  on public.channel_orders (status, created_at desc);
 
 -- ---------------------------------------------------------------------------
--- Sync queue and audit
+-- Sync queue
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.sync_jobs (
-	id uuid primary key default gen_random_uuid(),
-	channel_code text not null references public.channels (code),
-	job_type text not null check (job_type in ('stock', 'price', 'content', 'order_poll')),
-	product_id uuid references public.products (id) on delete cascade,
-	variant_id uuid references public.variants (id) on delete cascade,
-	payload jsonb not null default '{}'::jsonb,
-	status text not null default 'queued' check (status in ('queued', 'running', 'done', 'failed', 'dead')),
-	attempts integer not null default 0,
-	max_attempts integer not null default 5,
-	run_after timestamptz not null default now(),
-	locked_at timestamptz,
-	last_error text,
-	dedupe_key text unique,
-	created_at timestamptz not null default now(),
-	updated_at timestamptz not null default now()
+  id bigint generated always as identity primary key,
+  kind public.sync_job_kind not null,
+  variant_id uuid references public.variants (id) on delete cascade,
+  channel_code public.channel_code references public.channels (code),
+  payload jsonb not null default '{}'::jsonb,
+  status public.sync_job_status not null default 'queued',
+  attempts integer not null default 0,
+  max_attempts integer not null default 5,
+  run_after timestamptz not null default now(),
+  dedupe_key text,
+  last_error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
-create index if not exists sync_jobs_ready_idx
-	on public.sync_jobs (status, run_after);
+-- One live job per key; finished jobs keep their history.
+create unique index if not exists sync_jobs_live_dedupe
+  on public.sync_jobs (dedupe_key)
+  where status in ('queued', 'running') and dedupe_key is not null;
+
+create index if not exists sync_jobs_due_idx
+  on public.sync_jobs (status, run_after)
+  where status = 'queued';
 
 create table if not exists public.sync_runs (
-	id uuid primary key default gen_random_uuid(),
-	channel_code text references public.channels (code),
-	job_type text,
-	status text not null default 'running' check (status in ('running', 'done', 'error')),
-	summary jsonb not null default '{}'::jsonb,
-	started_at timestamptz not null default now(),
-	finished_at timestamptz
+  id bigint generated always as identity primary key,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  status text not null default 'running',
+  jobs_processed integer not null default 0,
+  jobs_failed integer not null default 0,
+  summary jsonb not null default '{}'::jsonb
 );
 
 create table if not exists public.webhook_events (
-	id uuid primary key default gen_random_uuid(),
-	channel_code text not null references public.channels (code),
-	event_type text not null,
-	external_id text,
-	payload jsonb not null default '{}'::jsonb,
-	processed_at timestamptz,
-	error text,
-	created_at timestamptz not null default now()
+  id bigint generated always as identity primary key,
+  channel_code public.channel_code not null references public.channels (code),
+  event_type text not null,
+  external_id text not null,
+  payload jsonb not null default '{}'::jsonb,
+  processed_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (channel_code, external_id)
 );
 
+-- ---------------------------------------------------------------------------
+-- Settings, audit
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.settings (
+  singleton boolean primary key default true check (singleton),
+  priority_channel public.channel_code not null default 'amazon',
+  sync_enabled boolean not null default true,
+  panic boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.settings (singleton)
+values (true)
+on conflict (singleton) do nothing;
+
 create table if not exists public.audit_log (
-	id uuid primary key default gen_random_uuid(),
-	actor_id uuid references auth.users (id) on delete set null,
-	action text not null,
-	entity text not null,
-	entity_id text,
-	before jsonb,
-	after jsonb,
-	created_at timestamptz not null default now()
+  id bigint generated always as identity primary key,
+  actor uuid references auth.users (id),
+  action text not null,
+  entity text not null,
+  entity_id text,
+  before jsonb,
+  after jsonb,
+  created_at timestamptz not null default now()
 );
 
 create index if not exists audit_log_created_idx
-	on public.audit_log (created_at desc);
+  on public.audit_log (created_at desc);
 
-create table if not exists public.settings (
-	key text primary key,
-	value jsonb not null,
-	updated_at timestamptz not null default now()
+-- Newsletter signups. Insert-only for the public; readable by the admin.
+create table if not exists public.subscribers (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  source text not null default 'site',
+  promo_code text not null default 'GY10',
+  created_at timestamptz not null default now(),
+  unsubscribed_at timestamptz
 );
 
-insert into public.settings (key, value)
-values
-	('mirror_policy', '"priority"'::jsonb),
-	('mirror_priority_channel', '"amazon"'::jsonb),
-	('sync_enabled', 'true'::jsonb)
-on conflict (key) do nothing;
+create unique index if not exists subscribers_email_key
+  on public.subscribers (lower(email));
 
 -- ---------------------------------------------------------------------------
--- Updated_at triggers
+-- updated_at triggers
 -- ---------------------------------------------------------------------------
 
-create or replace function public.set_updated_at()
-returns trigger
-language plpgsql
-as $$
-begin
-	new.updated_at = now();
-	return new;
-end;
-$$;
+drop trigger if exists products_touch on public.products;
+create trigger products_touch before update on public.products
+  for each row execute function public.touch_updated_at();
 
-drop trigger if exists products_set_updated_at on public.products;
-create trigger products_set_updated_at
-	before update on public.products
-	for each row execute function public.set_updated_at();
+drop trigger if exists variants_touch on public.variants;
+create trigger variants_touch before update on public.variants
+  for each row execute function public.touch_updated_at();
 
-drop trigger if exists variants_set_updated_at on public.variants;
-create trigger variants_set_updated_at
-	before update on public.variants
-	for each row execute function public.set_updated_at();
+drop trigger if exists variant_channels_touch on public.variant_channels;
+create trigger variant_channels_touch before update on public.variant_channels
+  for each row execute function public.touch_updated_at();
 
-drop trigger if exists variant_channels_set_updated_at on public.variant_channels;
-create trigger variant_channels_set_updated_at
-	before update on public.variant_channels
-	for each row execute function public.set_updated_at();
+drop trigger if exists sync_jobs_touch on public.sync_jobs;
+create trigger sync_jobs_touch before update on public.sync_jobs
+  for each row execute function public.touch_updated_at();
 
-drop trigger if exists sync_jobs_set_updated_at on public.sync_jobs;
-create trigger sync_jobs_set_updated_at
-	before update on public.sync_jobs
-	for each row execute function public.set_updated_at();
-
-drop trigger if exists settings_set_updated_at on public.settings;
-create trigger settings_set_updated_at
-	before update on public.settings
-	for each row execute function public.set_updated_at();
+drop trigger if exists settings_touch on public.settings;
+create trigger settings_touch before update on public.settings
+  for each row execute function public.touch_updated_at();
 
 -- ---------------------------------------------------------------------------
--- Inventory ledger
+-- Priority mirror
 -- ---------------------------------------------------------------------------
 
-create or replace function public.log_stock_change()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-	change integer;
-begin
-	if tg_op = 'INSERT' then
-		change := new.stock_on_hand;
-		if change <> 0 then
-			insert into public.inventory_ledger (variant_id, delta, reason, note)
-			values (new.id, change, 'initial', 'Initial stock');
-		end if;
-		return new;
-	end if;
+create or replace view public.channel_quantities
+with (security_invoker = true)
+as
+select
+  v.id as variant_id,
+  v.sku,
+  v.product_id,
+  v.available,
+  s.priority_channel,
+  case
+    when not s.sync_enabled or s.panic then 0
+    when v.available >= 2 then v.available
+    when v.available = 1 and s.priority_channel = 'noon' then 1
+    else 0
+  end as noon_qty,
+  case
+    when not s.sync_enabled or s.panic then 0
+    when v.available >= 2 then v.available
+    when v.available = 1 and s.priority_channel = 'amazon' then 1
+    else 0
+  end as amazon_qty
+from public.variants v
+cross join public.settings s
+where v.is_active and v.is_stock_owner;
 
-	change := new.stock_on_hand - old.stock_on_hand;
-	if change <> 0 then
-		insert into public.inventory_ledger (variant_id, delta, reason, note)
-		values (new.id, change, 'adjustment', 'stock_on_hand changed');
-	end if;
+-- Public, per-channel availability per size. No exact counts.
+create or replace view public.public_channel_stock
+as
+select
+  v.id as variant_id,
+  v.product_id,
+  v.size,
+  v.colour_ar,
+  v.colour_en,
+  case
+    when cq.noon_qty = 0 then 'sold_out'
+    when cq.noon_qty = 1 then 'low_stock'
+    else 'in_stock'
+  end as noon_status,
+  case
+    when cq.amazon_qty = 0 then 'sold_out'
+    when cq.amazon_qty = 1 then 'low_stock'
+    else 'in_stock'
+  end as amazon_status
+from public.variants v
+join public.variants o
+  on o.is_stock_owner
+ and coalesce(o.stock_group, o.sku) = coalesce(v.stock_group, v.sku)
+join public.channel_quantities cq on cq.variant_id = o.id
+where v.is_active;
 
-	return new;
-end;
-$$;
-
-drop trigger if exists variants_log_stock on public.variants;
-create trigger variants_log_stock
-	after insert or update of stock_on_hand on public.variants
-	for each row execute function public.log_stock_change();
-
--- ---------------------------------------------------------------------------
--- Sync queue triggers
--- ---------------------------------------------------------------------------
-
+-- Queue stock + price jobs whenever a sellable variant changes.
 create or replace function public.enqueue_variant_sync()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $$
-declare
-	channel record;
 begin
-	if tg_op = 'UPDATE'
-		and new.stock_on_hand is not distinct from old.stock_on_hand
-		and new.price_egp is not distinct from old.price_egp
-		and new.is_active is not distinct from old.is_active then
-		return new;
-	end if;
+  if tg_op = 'UPDATE'
+     and new.stock is not distinct from old.stock
+     and new.reserved is not distinct from old.reserved
+     and new.safety_stock is not distinct from old.safety_stock
+     and new.price is not distinct from old.price
+     and new.is_active is not distinct from old.is_active
+     and new.stock_group is not distinct from old.stock_group
+     and new.is_stock_owner is not distinct from old.is_stock_owner then
+    return new;
+  end if;
 
-	for channel in select code from public.channels where is_active loop
-		insert into public.sync_jobs (channel_code, job_type, product_id, variant_id, payload, dedupe_key)
-		values (
-			channel.code,
-			'stock',
-			new.product_id,
-			new.id,
-			jsonb_build_object('variant_id', new.id),
-			'stock:' || new.id::text || ':' || channel.code
-		)
-		on conflict (dedupe_key) do update
-			set status = 'queued',
-				attempts = 0,
-				run_after = now(),
-				last_error = null,
-				updated_at = now();
+  if not new.is_stock_owner then
+    return new;
+  end if;
 
-		insert into public.sync_jobs (channel_code, job_type, product_id, variant_id, payload, dedupe_key)
-		values (
-			channel.code,
-			'price',
-			new.product_id,
-			new.id,
-			jsonb_build_object('variant_id', new.id),
-			'price:' || new.id::text || ':' || channel.code
-		)
-		on conflict (dedupe_key) do update
-			set status = 'queued',
-				attempts = 0,
-				run_after = now(),
-				last_error = null,
-				updated_at = now();
-	end loop;
+  insert into public.sync_jobs (kind, variant_id, channel_code, dedupe_key)
+  select kind, new.id, c.code, kind::text || ':' || new.id::text || ':' || c.code::text
+  from (values ('stock'::public.sync_job_kind), ('price'::public.sync_job_kind)) as k(kind)
+  cross join public.channels c
+  where c.is_active
+  on conflict do nothing;
 
-	return new;
+  return new;
 end;
 $$;
 
 drop trigger if exists variants_enqueue_sync on public.variants;
 create trigger variants_enqueue_sync
-	after insert or update of stock_on_hand, price_egp, is_active on public.variants
-	for each row execute function public.enqueue_variant_sync();
+  after insert or update of stock, reserved, safety_stock, price, is_active,
+    stock_group, is_stock_owner
+  on public.variants
+  for each row execute function public.enqueue_variant_sync();
 
-create or replace function public.enqueue_product_sync()
-returns trigger
+-- Panic button helper: zero both channels and queue the jobs.
+create or replace function public.set_panic(p_on boolean)
+returns void
 language plpgsql
 security definer
 set search_path = public
 as $$
-declare
-	channel record;
 begin
-	if tg_op = 'UPDATE'
-		and new.name_ar is not distinct from old.name_ar
-		and new.name_en is not distinct from old.name_en
-		and new.description_ar is not distinct from old.description_ar
-		and new.description_en is not distinct from old.description_en
-		and new.category_ar is not distinct from old.category_ar
-		and new.category_en is not distinct from old.category_en
-		and new.status is not distinct from old.status then
-		return new;
-	end if;
+  if not public.is_admin() then
+    raise exception 'not authorised';
+  end if;
 
-	for channel in select code from public.channels where is_active loop
-		insert into public.sync_jobs (channel_code, job_type, product_id, payload, dedupe_key)
-		values (
-			channel.code,
-			'content',
-			new.id,
-			jsonb_build_object('product_id', new.id),
-			'content:' || new.id::text || ':' || channel.code
-		)
-		on conflict (dedupe_key) do update
-			set status = 'queued',
-				attempts = 0,
-				run_after = now(),
-				last_error = null,
-				updated_at = now();
-	end loop;
+  update public.settings set panic = p_on, updated_at = now() where singleton;
 
-	return new;
+  insert into public.sync_jobs (kind, variant_id, channel_code, dedupe_key, payload)
+  select 'panic', v.id, c.code, 'panic:' || v.id::text || ':' || c.code::text,
+         jsonb_build_object('quantity', 0)
+  from public.variants v
+  cross join public.channels c
+  where v.is_active and v.is_stock_owner and c.is_active
+  on conflict do nothing;
 end;
 $$;
 
-drop trigger if exists products_enqueue_sync on public.products;
-create trigger products_enqueue_sync
-	after insert or update of name_ar, name_en, description_ar, description_en, category_ar, category_en, status
-	for each row execute function public.enqueue_product_sync();
-
 -- ---------------------------------------------------------------------------
--- Public catalog view (safe columns only)
--- ---------------------------------------------------------------------------
-
-create or replace view public.catalog_variants as
-select
-	v.id as variant_id,
-	v.product_id,
-	p.slug,
-	v.sku,
-	v.size,
-	v.color,
-	v.price_egp,
-	case
-		when greatest(v.stock_on_hand - v.stock_reserved, 0) = 0 then 'sold_out'
-		when greatest(v.stock_on_hand - v.stock_reserved, 0) <= 2 then 'low_stock'
-		else 'in_stock'
-	end as stock_status
-from public.variants v
-join public.products p on p.id = v.product_id
-where p.status = 'active' and v.is_active = true;
-
-grant select on public.catalog_variants to anon, authenticated;
-
--- Channel quantities computed by the mirror policy:
---   * 0 available -> 0 everywhere
---   * 1 available -> only the priority channel (Amazon) gets 1
---   * 2+ available -> both channels get the full quantity
--- safety_stock subtracts an optional buffer from both channels.
-create or replace view public.channel_stock as
-select
-	v.id as variant_id,
-	v.sku,
-	c.code as channel_code,
-	case
-		when greatest(v.stock_on_hand - v.stock_reserved - v.safety_stock, 0) = 0 then 0
-		when greatest(v.stock_on_hand - v.stock_reserved - v.safety_stock, 0) = 1
-			and c.code <> 'amazon' then 0
-		else greatest(v.stock_on_hand - v.stock_reserved - v.safety_stock, 0)
-	end as quantity
-from public.variants v
-cross join public.channels c
-where v.is_active = true and c.is_active = true;
-
-revoke all on public.channel_stock from anon;
-grant select on public.channel_stock to authenticated;
-
--- ---------------------------------------------------------------------------
--- Row level security
+-- RLS
 -- ---------------------------------------------------------------------------
 
 alter table public.admin_users enable row level security;
@@ -481,46 +458,103 @@ alter table public.channel_orders enable row level security;
 alter table public.sync_jobs enable row level security;
 alter table public.sync_runs enable row level security;
 alter table public.webhook_events enable row level security;
-alter table public.audit_log enable row level security;
 alter table public.settings enable row level security;
+alter table public.audit_log enable row level security;
+alter table public.subscribers enable row level security;
 
--- Admin: full access to the PIM tables.
+-- Admin can read their own allow-list row.
+drop policy if exists admin_users_self on public.admin_users;
+create policy admin_users_self on public.admin_users
+  for select to authenticated
+  using (user_id = auth.uid());
+
+-- Full PIM access for the single admin.
 do $$
 declare
-	tbl text;
+  t text;
 begin
-	foreach tbl in array array[
-		'products', 'product_images', 'variants', 'channels', 'variant_channels',
-		'inventory_ledger', 'channel_orders', 'sync_jobs', 'sync_runs',
-		'webhook_events', 'audit_log', 'settings'
-	] loop
-		execute format('drop policy if exists "admin_all" on public.%I', tbl);
-		execute format(
-			'create policy "admin_all" on public.%I for all to authenticated using (public.is_admin()) with check (public.is_admin())',
-			tbl
-		);
-	end loop;
-end;
-$$;
+  foreach t in array array[
+    'products', 'product_images', 'variants', 'channels', 'variant_channels',
+    'inventory_ledger', 'channel_orders', 'sync_jobs', 'sync_runs',
+    'webhook_events', 'settings', 'audit_log', 'subscribers'
+  ] loop
+    execute format('drop policy if exists admin_all on public.%I', t);
+    execute format(
+      'create policy admin_all on public.%I for all to authenticated using (public.is_admin()) with check (public.is_admin())',
+      t
+    );
+  end loop;
+end $$;
 
--- Admin can read their own admin_users row.
-drop policy if exists "admin_read_self" on public.admin_users;
-create policy "admin_read_self" on public.admin_users
-	for select to authenticated
-	using (user_id = auth.uid());
+-- Public (anon) read: active products and their images only.
+drop policy if exists public_active_products on public.products;
+create policy public_active_products on public.products
+  for select to anon, authenticated
+  using (status = 'active');
 
--- Public can read active products and their images. Quantities stay private.
-drop policy if exists "public_active_products" on public.products;
-create policy "public_active_products" on public.products
-	for select to anon, authenticated
-	using (status = 'active');
+drop policy if exists public_active_images on public.product_images;
+create policy public_active_images on public.product_images
+  for select to anon, authenticated
+  using (
+    exists (
+      select 1 from public.products p
+      where p.id = product_id and p.status = 'active'
+    )
+  );
 
-drop policy if exists "public_product_images" on public.product_images;
-create policy "public_product_images" on public.product_images
-	for select to anon, authenticated
-	using (
-		exists (
-			select 1 from public.products p
-			where p.id = product_id and p.status = 'active'
-		)
-	);
+drop policy if exists public_channels on public.channels;
+create policy public_channels on public.channels
+  for select to anon, authenticated
+  using (is_active);
+
+-- Anyone may subscribe; nobody anonymous may read the list.
+drop policy if exists subscribers_public_insert on public.subscribers;
+create policy subscribers_public_insert on public.subscribers
+  for insert to anon, authenticated
+  with check (
+    email = lower(email)
+    and email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
+    and length(email) <= 254
+  );
+
+-- Column-level grants: the client can only send these two fields.
+grant insert (email, source) on public.subscribers to anon, authenticated;
+
+-- Public-safe stock status (never exact counts).
+-- Runs as the view owner and exposes only safe columns, so anon never gets
+-- access to variants, prices, cost, or exact stock through the API.
+create or replace view public.public_stock
+as
+select
+  v.id as variant_id,
+  v.product_id,
+  v.size,
+  v.colour_ar,
+  v.colour_en,
+  case
+    when not s.sync_enabled or s.panic or o.available = 0 then 'sold_out'
+    when o.available = 1 then 'low_stock'
+    else 'in_stock'
+  end as stock_status
+from public.variants v
+join public.variants o
+  on o.is_stock_owner
+ and coalesce(o.stock_group, o.sku) = coalesce(v.stock_group, v.sku)
+cross join public.settings s
+where v.is_active;
+
+grant select on public.channel_quantities to authenticated;
+grant select on public.public_stock to anon, authenticated;
+grant select on public.public_channel_stock to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Setup notes
+-- ---------------------------------------------------------------------------
+-- 1. Create the single admin in Authentication → Users (email + strong password).
+-- 2. Insert that user's UUID once:
+--      insert into public.admin_users (user_id, email)
+--      values ('<auth-user-uuid>', '<email>');
+-- 3. Never expose the service-role key to the browser. It belongs only in the
+--    Cloudflare Worker.
+-- 4. Seed real products/variants and their marketplace mappings before enabling
+--    sync. Do not invent stock: count it, then enter it.

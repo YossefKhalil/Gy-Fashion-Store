@@ -1,0 +1,179 @@
+---
+import { getCopy, whatsappHref, type Lang } from "../data/catalog";
+
+interface Props {
+	lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = getCopy(lang);
+const waHref = whatsappHref(lang);
+---
+
+<section class="subscribe" id="subscribe" data-subscribe-section aria-labelledby="subscribe-title">
+	<div class="subscribe__inner">
+		<div class="subscribe__intro">
+			<p class="eyebrow">{t.subscribe.eyebrow}</p>
+			<h2 class="subscribe__title" id="subscribe-title">{t.subscribe.title}</h2>
+			<p class="subscribe__lead">{t.subscribe.lead}</p>
+		</div>
+
+		<div class="subscribe__panel">
+			<form class="subscribe__form" data-subscribe novalidate>
+				<label class="sr-only" for="subscribe-email">{t.subscribe.emailLabel}</label>
+				<div class="subscribe__row">
+					<input
+						id="subscribe-email"
+						name="email"
+						type="email"
+						inputmode="email"
+						autocomplete="email"
+						placeholder={t.subscribe.emailPlaceholder}
+						required
+					/>
+					<button type="submit">{t.subscribe.button}</button>
+				</div>
+				<p class="subscribe__error" data-subscribe-error role="alert" hidden>{t.subscribe.invalid}</p>
+			</form>
+
+			<div class="subscribe__success" data-subscribe-success role="status" aria-live="polite" hidden>
+				<p class="subscribe__success-title">{t.subscribe.successTitle}</p>
+				<p class="subscribe__success-body">{t.subscribe.successBody}</p>
+				<div class="subscribe__code">
+					<span class="subscribe__code-label">{t.subscribe.codeLabel}</span>
+					<strong class="subscribe__code-value" data-code>GY10</strong>
+					<button
+						class="subscribe__copy"
+						type="button"
+						data-copy
+						aria-label={t.subscribe.copy}
+						title={t.subscribe.copy}
+					>
+						<svg class="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+							<rect x="9" y="9" width="10" height="10" rx="1" />
+							<path d="M15 9V6a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h3" />
+						</svg>
+						<svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+							<path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round" />
+						</svg>
+					</button>
+				</div>
+			</div>
+
+			<p class="subscribe__privacy">{t.subscribe.privacy}</p>
+			<a class="subscribe__contact" href={waHref} target="_blank" rel="noopener">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+					<path d="M20.4 11.6a8.1 8.1 0 0 1-12 7.2L4 20l1.2-4.2a8.1 8.1 0 1 1 15.2-4.2Z" stroke-linejoin="round" />
+					<path d="M9 8.4c.3 2.7 2.3 4.7 5 5" stroke-linecap="round" />
+				</svg>
+				<span>{t.subscribe.contact}</span>
+			</a>
+		</div>
+	</div>
+</section>
+
+<script>
+	import { getCopy, type Lang } from "../data/catalog";
+
+	const section = document.querySelector<HTMLElement>("[data-subscribe-section]");
+	if (section) {
+		const lang = (document.documentElement.lang as Lang) || "ar";
+		const t = getCopy(lang);
+		const form = section.querySelector<HTMLFormElement>("[data-subscribe]");
+		const input = section.querySelector<HTMLInputElement>("#subscribe-email");
+		const error = section.querySelector<HTMLElement>("[data-subscribe-error]");
+		const success = section.querySelector<HTMLElement>("[data-subscribe-success]");
+		const copy = section.querySelector<HTMLButtonElement>("[data-copy]");
+		const PROMO = "GY10";
+		const STORE_KEY = "gy-subscriber-email";
+		const SUPABASE_URL = import.meta.env.PUBLIC_SUPABASE_URL;
+		const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+		const backendReady = Boolean(SUPABASE_URL && SUPABASE_KEY);
+		const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+
+		const saveSubscriber = async (email: string) => {
+			// No project configured yet: fall back to the WhatsApp handoff.
+			if (!backendReady) return true;
+			try {
+				const response = await fetch(`${SUPABASE_URL}/rest/v1/subscribers`, {
+					method: "POST",
+					headers: {
+						apikey: SUPABASE_KEY,
+						Authorization: `Bearer ${SUPABASE_KEY}`,
+						"Content-Type": "application/json",
+						Prefer: "return=minimal",
+					},
+					body: JSON.stringify({ email: email.toLowerCase(), source: lang }),
+				});
+				return response.ok || response.status === 409;
+			} catch {
+				return false;
+			}
+		};
+
+		const showError = (message: string) => {
+			if (!error) return;
+			error.textContent = message;
+			error.hidden = false;
+		};
+
+		const showSuccess = (_email: string) => {
+			if (!form || !success) return;
+			form.hidden = true;
+			success.hidden = false;
+		};
+
+		const saved = (() => {
+			try {
+				return window.localStorage.getItem(STORE_KEY);
+			} catch {
+				return null;
+			}
+		})();
+		if (saved) showSuccess(saved);
+
+		form?.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			const email = input?.value.trim() ?? "";
+			const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+			if (!valid) {
+				showError(t.subscribe.invalid);
+				input?.focus();
+				return;
+			}
+			if (error) error.hidden = true;
+
+			button?.setAttribute("disabled", "");
+			button?.setAttribute("aria-busy", "true");
+			const savedOk = await saveSubscriber(email);
+			button?.removeAttribute("disabled");
+			button?.removeAttribute("aria-busy");
+
+			if (!savedOk) {
+				showError(t.subscribe.failed);
+				return;
+			}
+
+			try {
+				window.localStorage.setItem(STORE_KEY, email);
+			} catch {
+				/* private mode: the code still works for this visit */
+			}
+			showSuccess(email);
+		});
+
+		copy?.addEventListener("click", async () => {
+			try {
+				await navigator.clipboard.writeText(PROMO);
+			} catch {
+				return;
+			}
+			copy.classList.add("is-copied");
+			copy.setAttribute("aria-label", t.subscribe.copied);
+			window.setTimeout(() => {
+				copy.classList.remove("is-copied");
+				copy.setAttribute("aria-label", t.subscribe.copy);
+			}, 1800);
+		});
+	}
+</script>

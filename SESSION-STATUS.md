@@ -1,0 +1,207 @@
+# GY Fashion — Session Status Snapshot
+
+_Last updated: 2026-12-02 ~12:25 (frontend polish pass: brand buttons, size stock viewer, desktop drawer, shadow, copy icon, open-source footer; docs + schema updated). Purpose: safe compaction. This file is the authoritative handoff for the current build session._
+
+---
+
+## 1. Project intent (confirmed)
+
+- **GY Fashion** — Egypt-based fashion brand. Arabic primary, English secondary.
+- Selling on **noon Egypt** and **Amazon.eg** since **2022**. Existing storefronts/listings already exist.
+- **No direct checkout** on the site. Product CTAs open the marketplace listing.
+- Orders are **notification-only**: admin shows order alerts + "continue on noon/Amazon" links. No fulfillment workflow in the admin.
+- Self-fulfilled: **noon FBPI** + **Amazon FBM**. No FBN/FBA, no noon express.
+- Scale: **0–1 orders/day**, **10–30 total stock units**, **10–20 SKUs**, about **4 variants**, **size only**. Amazon is priority.
+- Approved **Priority mirror**: stock `2+` → both channels show full qty; stock `1` → Amazon `1`, noon `0`; stock `0` → both `0`.
+- Admin/PIM: single account, no roles. Product/variant/price/stock, channel mappings, sync status, WhatsApp notifications. No orders management.
+- Stack: **Astro** storefront + **Supabase** Postgres/Auth/Storage + **Cloudflare Worker** sync engine, free `*.pages.dev`. No Vercel, GitHub Pages, Framer, R2, Cloudflare Access, Telegram, paid email/SMS. **WhatsApp only**. Truly `$0` cash.
+- User has a card but must not spend. Card-on-file may be unavoidable for AWS/Amazon; GS1 barcode possible only if exemption denied.
+- User is experienced with noon/Amazon; do not re-ask basic marketplace questions.
+- GY is a broader fashion label; the puffer is the first drop. **No Cairo references anywhere** ("drop cairo").
+- Workflow preference: "mobile first, desktop after"; "show try build it, we will iterate after".
+
+---
+
+## 2. Authoritative docs and skills
+
+- `PROJECT-FACTS.md` at project root — full marketplace research, API facts, architecture, phases. Read before major decisions.
+- `README.md` links to it.
+- `AGENTS.md`: use `astro dev --background`, manage with `astro dev stop/status/logs`. In practice `astro` is not global; use `npm run dev -- --host 127.0.0.1 --port 4321`.
+- Installed globally: **MengTo/Skills** at `C:\Users\Admin\.config\opencode\skills\mengto` (commit `a207db3`, 239 skills, MIT). Update: `git -C "$env:USERPROFILE\.config\opencode\skills\mengto" pull`.
+- Active design skill: `build-awwwards-quality-sites`. Also relevant: `video-to-superprompt`, `no-ai-design-slop`, `cinematic-gsap-lenis-motion-system`, `unsplash-asset-images`, `clean-minimal-beige-light-mode`.
+
+---
+
+## 3. Live product research (truthful data only)
+
+### Amazon merchant storefront `AOCZPPPPEXZY4`
+- 3 ASINs, all **Kids Hooded Jacket For Boys And Girls**, **EGP 500**, **EGP 26 delivery**, sold by **Gy Fashion**, delivered by Amazon.
+- Orange `B0BP8FFY5Z`; Red `B0BPJKCCN8`; Navy `B0BPJPKR2T`.
+- Details: 3 layers, faux-fur hood, 2 zip pockets, lining.
+- Sizes 1–4: length/chest cm `41/32`, `45/36`, `48/40`, `51/44`.
+
+### noon brand page `https://www.noon.com/egypt-en/p-67451/`
+- Brand page "G.y fashion": 4 listings, all hooded kids puffer jacket **EGP 500**.
+- Orange `ZE19A32E179C3F92B2891Z`; Pink `ZDAC5E1A01F82F0C0202BZ`; Red `ZF797474323DC1DD58E7EZ`; Navy `Z7720AE02392048BCA2BDZ`.
+- JSON-LD: sizes 1–4, age 1–5, material microfiber/mercerised blend, seller G.y fashion, country of origin Egypt, free returns 15 days.
+- Do **not** invent stock or prices. Use only verified data. Pink has **no** Amazon listing.
+
+---
+
+## 4. Assets
+
+- `public/logo.png` — exact GY monogram. **Use this exact file; never redraw.** Bone-white via CSS filter on dark surfaces; unfiltered on light pages.
+- **Current product images (user-supplied Photoroom cutouts):** `public/products/puffer-{orange,red,pink,navy,navy-red}.webp`, transparent WebP:
+  - orange 1204×1246 (~250 KB), red 1205×1237 (~232 KB), pink 1200×1253 (~235 KB), navy (yellow lining) 1189×1251 (~223 KB), navy-red (red lining) 1058×1208 (~158 KB).
+  - Sources were five Photoroom PNGs in `C:\Users\Admin\Downloads\` (`602a6e30…` orange, `fcd0bf5f…` red, `3878f8a0…` pink, `3fd31ea6…` navy, `0eb310cb…` navy-red). Trimmed with Pillow (bbox + 8px), saved WebP quality 92 method 6. Untouched originals preserved in `assets/product-sources/` (outside `public/`, not deployed).
+  - `imageDims` in `catalog.ts` holds these dimensions; the viewer uses it for `width`/`height`.
+- Earlier low-quality `public/products/puffer-*.jpg` remain but are **unused**. Extra JPGs: `detail-fleece.jpg`, `detail-inside.jpg`, `detail-zip.jpg`, `size-guide.jpg`. `public/favicon.svg` exists.
+- Reference video: `C:\Users\Admin\Videos\awwwards-nike-15years-transition-product-microsite-clean.mp4` (918×656, 30fps, 89 frames, 2.97s). Extracted frames in `C:\Users\Admin\AppData\Local\Temp\opencode\gy-ref30\r-001..089.jpg`.
+
+---
+
+## 5. Rejected design attempts — do not restore
+
+1. **Haru Fashion clone** (light airy Next.js style) → "thats a very awful looking site... nuke the current design".
+2. **Bright orange/pink/navy poster-style GSAP/Lenis** → "i dont like that direction... not the breath taking experience".
+3. **Quiet architectural bone/serif site** → "no this is awful... third attempt... grill me with what i want exactly".
+
+After grilling, the user chose the Nike reference ("i guess thats the perfect one, i really like it overall"), a clean version ("mobile first, desktop after"), and five colourways.
+
+---
+
+## 6. Accepted reference and implementation brief
+
+Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-viewport product carousel/hero, fixed nav, one giant product on a colour field, huge condensed title, small meta, thin arrows, bottom UI.
+
+### Frame-by-frame decode (corrected)
+- **Object exit:** old product scales **up (~1.3)**, flies toward the camera and off the side, overlapping the title. No fade.
+- **Object entry:** new product arrives from the other side **smaller (~0.8)** and grows into place with a slight settle.
+- **Copy:** the **whole copy block** (eyebrow, date/line, product line, giant title) is stationary and **wiped by a moving vertical clip line** — letters do not translate. Exit clips from the start edge inward; entry reveals from the start edge outward. "More info" stays fixed outside the wipe.
+- **Background:** the whole colour panel **tilts hard in 3D** through the transition (trapezoid, black wedges at edges), peaks mid-transition, settles flat.
+- **Empty beat:** ~0.4–0.5 s where only the background tilts/crossfades; new copy reveals before the object enters. Total ≈1.0–1.2 s.
+- **RTL mirrors everything**: Arabic exits/enters and wipes from the opposite side; chevrons and swipe mirror too.
+
+### GY adaptation
+- Mobile-first full-viewport hero, Arabic RTL primary, English LTR mirror. Five colourways.
+- 2.5D cutouts, no fake 3D model. Swipe/arrow control, no autoplay. More-info drawer.
+- Reduced motion = instant swap. Keyboard arrows/Escape. No Cairo mentions.
+- **Below the hero** (user's later request, mobile first): a professional single-row e-commerce product slider with 1:1 white-background images, name/price and Details → full product page with buy-on-noon / buy-on-Amazon; an email subscribe section for a 10% promo code + WhatsApp reachout; a footer.
+
+### Palette / fonts
+- bg: orange `#8f4a2f`, red `#6f2b2d`, pink `#7d3550`, navy `#121a2b`; chips `#d9743f`, `#b04345`, `#c4608a`, `#3d5a8f`, `#4b3352`; fg `#f2ebdf`; muted `rgba(242,235,223,.52)`; hairline `rgba(242,235,223,.18)`; ink `#151412`; light page `#f5f0e7`.
+- Anton (EN display), Reem Kufi 600 (AR display), IBM Plex Sans Arabic (body), DM Mono (labels).
+
+---
+
+## 7. Current code state (hero + storefront built; mobile and desktop reviewed)
+
+- Git repo initialized; **all redesign changes are uncommitted**. Only an initial commit exists.
+- `package.json`: `astro ^7.4.13`, `gsap ^3.15.1`, `lenis ^1.3.30`. Node `>=22.23.4`.
+- **`src/data/catalog.ts`** — `site` (WhatsApp placeholder `201000000000`, `github` repo URL), `ColorId`, five `colorways`, `imageDims`, `productHref(id, lang)`, `product` (`line` AR `"جاكيت أطفالي شتوي"` / EN `"Kids' Winter Jacket"`, `drop` both `"GY FASHION"`, `price: 500`), `sizes` 1–4, AR/EN `copy` blocks: `nav/meta/more/swipe/stage/drawer`, plus `shop`, `subscribe`, `footer`, `productPage`. No Cairo.
+  - Copy uses **Amazon** only (no “Amazon Egypt”); Arabic uses **نون**, English keeps **noon**.
+  - Product description now carries hood, lining and front zip inline; the old fact chips are gone.
+  - `productPage` adds `availableSizes`, `selectSize`, `sizeLabel`, `inStock`, `lowStock`, `soldOut`, `stockNote`.
+  - Pink has no `amazonUrl`; `navy-red` reuses navy Amazon/noon URLs (alternate lining of the same listing).
+  - Subscribe titles contain explicit newlines: AR `"خصم ١٠٪\nعلى أول طلب."`, EN `"10% off\nyour first order."`
+- **`src/components/Viewer.astro`** — the hero. Five stacked figures, fixed-looking top/bottom bars (now `position:absolute` so they scroll with the hero), tap zones, desktop arrows, swipe hint, five swatches + info button, drawers, `aria-live`, no-JS fallback. Copy block has `.copy__actions` with More info + a "تسوّق / Shop" link to `#shop`. Nav anchors: `#shop`, `#shop`, `#sizes`, `#footer`.
+  - GSAP ≈1.2 s: object scales up/off side; whole copy wipes via `clipPath` in the swipe direction; long empty beat while `.viewer__panel` tilts to ~24° / scale 0.88 (perspective 900); new copy reveals; object enters from opposite side at scale 0.78 with `back.out(1.15)`. `mx = lang === "ar" ? -1 : 1` mirrors motion.
+  - Keyboard arrows are **scoped to the hero**: ignored when `rect.bottom < 120 || rect.top > 0`, when a dialog is open, when the target is in an input/textarea/select, or with Alt/Ctrl/Meta.
+  - Dev-only `window.__gyGsap` hook removed after motion verification; hero behaviour unchanged.
+  - Object is wrapped in `.object__frame`; the shadow is now `bottom:-12px` inside the frame, so it sits under the jacket at every width instead of `4svh`/`8vh` below it.
+  - Desktop drawer is now a centred **880px two-column modal** (head right in RTL, size table + links left), not a narrow 420px sheet; mobile stays a bottom sheet.
+- **`src/components/Shop.astro`** — light `#shop` section: header (eyebrow/title/lead), desktop arrows, `role="region" tabindex="0"` horizontal rail with five `li.card` (white 1:1 media, name, price, Details link via `productHref`), and a `#sizes` size-guide table. `.sizes__head` stacks on mobile so the EN eyebrow does not wrap.
+- **`src/components/Subscribe.astro`** — orange `#subscribe` section: form (email input + button), success panel with code `GY10`, **icon-only copy button** (copy → check, `aria-label` swaps), privacy line now says offers only. WhatsApp is **removed from the form/success mechanic** and appears as a separate “Need help?” link below the panel. When `PUBLIC_SUPABASE_URL` + `PUBLIC_SUPABASE_ANON_KEY` are set it POSTs `{ email (lowercased), source }` to `rest/v1/subscribers` (409 = already subscribed = success; other failures show a retry message). With no env it reveals the code without claiming the email was stored. Keeps `localStorage['gy-subscriber-email']` for the visit.
+- **`src/components/SiteFooter.astro`** — dark footer with bone logo, tagline, three columns (Shop / Buy / Contact), bottom row with rights, **Open source** GitHub link (`site.github`), back-to-top, language link. Accepts `altHref` for product pages.
+- **`src/components/ProductDetail.astro`** — light product page: sticky opaque bar, 1:1 white media, h1 (line + colour), price + "السعر على المنصة", description with hood/zip/lining inline, **brand buy buttons** (Amazon orange `#ff9900` + amazon wordmark/smile; noon yellow `#feee00` + noon badge; WhatsApp ghost), **per-channel size stock panels** under each button (`public_channel_stock` fetch when Supabase env exists; chips show in/low/out, click updates the status line), size table, colour switcher, footer.
+- **`src/layouts/BaseLayout.astro`** — SEO/meta/fonts, `theme-color #8f4a2f`.
+- **Routes**: `src/pages/index.astro` / `en/index.astro` render `<Viewer/> <Shop/> <Subscribe/> <SiteFooter/>`; `src/pages/product/[id].astro` and `en/product/[id].astro` use `getStaticPaths` from `colorways`. **12 static pages**.
+- **`src/styles/global.css`** — `html { scroll-behavior: smooth }`, `body { overflow-x: hidden }`; `.viewer` is `height:100svh; overflow:hidden`; panel/bar/arrow absolute; no-JS mode hides the interactive hero and shows the fallback. Full storefront styles (`.shop`, `.card`, `.subscribe`, `.site-footer`, `.product-page`), mobile-first with desktop `min-width:1024` (split hero mirrored RTL, shop arrows, 2-col sizes/subscribe/footer/product, sticky product media). Reduced-motion support.
+- **Cleanup done:** `public/_preview.html` deleted; old low-quality `public/products/puffer-*.jpg`, unused `detail-*.jpg` / `size-guide.jpg`, and the 12 rejected components deleted (`Header`, `Footer`, `Details`, `ColorGrid`, `Marquee`, `Marketplace`, `HomePage`, `Hero`, `Statement`, `Sizes`, `Story`, `WhatsApp`). Only `ProductDetail`, `Shop`, `SiteFooter`, `Subscribe`, `Viewer` remain. `.tmp/` is gitignored. `public/products/` now holds only the five WebPs.
+
+### Verified in-browser
+- Hero remains exactly one viewport (844 at 390×844); page scrolls to shop/subscribe/footer; no horizontal overflow at 360, 390, 430 or desktop 1296.
+- Five swatches / colourways, drawer, links, no Cairo, no index counter, info icon, top-bar border removed. All five WebPs load, zero console errors after a clean server restart.
+- Hero motion verified with deterministic GSAP stepping: copy wipe follows swipe direction, panel tilts ~20–24° with black wedges, object exits scaled up and enters smaller from the opposite side. Panel is `absolute` and clipped by `.viewer`.
+- Shop: 1:1 white media (302² at 390, 335² on product page, 300×382 card at desktop), correct RTL/LTR rail, 5 card links, sizes table 4 rows; EN eyebrow now one line.
+- Subscribe: AR + EN form validation, success panel, code `GY10`, separate WhatsApp help link, localStorage set. Copy icon button toggles to a check when clipboard succeeds.
+- Footer: 3 columns on mobile and desktop; open-source GitHub link present; links correct.
+- Product pages: 1:1 media, h1 separator, correct price/size table/colour switcher; pink hides Amazon; EN mirrors. Sticky product bar 60px, media `top:84px`. Amazon/noon buttons carry their brand colours + marks; each has a 4-chip size stock panel. Chip click → `مقاس ٢ · متوفر` / low / sold-out; sold-out chips are disabled and ignored.
+- Desktop hero shadow gap is now `-6px` under the jacket (was ~86px below); mobile `-6px`.
+- Desktop drawer opens as an 880×530 centred modal with two 440px columns; no clipping or horizontal overflow.
+- Mobile product page at 390: buttons 335×52, stock panels 335 wide, chips 44×38, `scrollWidth 375`; no overflow.
+- Mobile footer at 390: footer 355px tall, bottom row 63px, meta 221px wide; `scrollWidth 375`.
+- Keydown scoping: arrows change hero at scroll 0; no change at shop scroll or with drawer open.
+
+### Shop arrows — resolved (no code bug)
+- Desktop arrows now verified at 1296×849: `next` moves the RTL rail from `scrollLeft 0` to `-316` (revealing the fifth card); `prev` returns to `0`. At that width the rail max is ~`-339`, so a second `next` clamps — expected.
+- The earlier “no movement” was a test-harness artifact: background-tab rAF throttling stalls CSS smooth scrolling. With the tab focused, clicks work. No code change needed.
+- `npm run build` passes 12 pages after cleanup and the opaque product-bar edit.
+
+---
+
+## 7A. Supabase backend foundation (added 2026-12-02)
+
+- **`supabase/schema.sql`** — full initial schema: `products`, `product_images`, `variants`, `channels`, `variant_channels`, `inventory_ledger`, `channel_orders`, `sync_jobs`, `sync_runs`, `webhook_events`, `settings`, `audit_log`, `admin_users`, `subscribers`.
+- **Single admin:** `admin_users` uses a boolean primary key, so only one allow-list row can exist. Every PIM table uses `public.is_admin()` in RLS.
+- **Public read:** only active products + their images; `public_stock` exposes `in_stock` / `low_stock` / `sold_out`, never exact counts, price, cost, or SKU. `public_channel_stock` adds `noon_status` / `amazon_status` per size for the product-page stock viewer, applying the same priority mirror.
+- **Priority mirror:** `channel_quantities` applies `available = greatest(stock - reserved - safety_stock, 0)`; `0 → 0/0`, `1 → priority 1 / other 0`, `2+ → both full`, `panic` or `sync_enabled = false` → both 0. Validated against all cases.
+- **Shared stock:** `variants.stock_group` + `is_stock_owner` handle navy/navy-red as one pool. A unique partial index allows one owner per `coalesce(stock_group, sku)`. Display options inherit the owner's stock status; only owners appear in `channel_quantities`.
+- **Sync queue:** stock/price/reservation/safety/active/stock-group changes on an owner enqueue `stock` + `price` jobs per active channel. A unique partial index on `dedupe_key` allows one live job per variant/channel/kind. `set_panic(true)` flips `settings.panic` and queues zero-stock jobs.
+- **Newsletter:** `subscribers` is insert-only for anon (`email`, `source` column grants, lowercase + regex check), readable only by admin. Unique index on `lower(email)`. Promo default `GY10`.
+- **`supabase/seed.sql`** — five draft products, five primary images, 20 size variants (stock 0), 12 Amazon mappings and 16 noon mappings. Navy-red variants share navy's `stock_group` and have no mappings of their own. Seller `external_sku` is intentionally blank until filled from Seller Central/noon. Validated: 5 products, 5 images, 20 variants, 16 owners, 12 Amazon + 16 noon mappings, 16 mirror rows, 20 public-stock rows, all stock 0.
+- **`supabase/README.md`** — setup steps (create project, run schema, optional seed, create admin user, insert UUID, env vars), table reference, stock policy, next backend steps.
+- **`.env.example`** — `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_ANON_KEY`; explicitly no service-role key in the browser.
+- **Validation:** schema executed in PGlite/Postgres 17 with stubbed `auth.users`/`auth.uid()`/roles. All mirror cases, shared-stock status, owner-only quantities, `public_channel_stock` statuses, and anonymous subscriber insert passed. Subscribe fetch path tested against a local mock Supabase: 201 → success, 409 → success, 500 → error message; payload lowercased and headers correct. `.env` removed again afterwards, so the build is back to the WhatsApp fallback.
+- **`API-SETUP.md`** — step-by-step credential guide for noon (Partner Portal scopes, project/key/secret, warehouse code) and Amazon.eg (Professional account, AWS IAM, Developer Central private app, LWA refresh token, EU endpoint, marketplace ID via `marketplaceParticipations`), plus where the Worker secrets go.
+- **Not done yet:** no live Supabase project, no admin UI, no Worker. The schema is ready to run.
+
+---
+
+## 8. API access guide
+
+Full step-by-step guide in **`API-SETUP.md`**. **No credentials yet**, so the sync engine remains blocked.
+
+- **noon**: sign in at `access.noon.partners`, request Content/Pricing/Stock/FBPI/Event Notifications access; docs `https://noon-docs.noonpartners.dev`; generate key+secret, note project id (`X-Project`), get `warehouse_code`; test `GetStock`/`BatchGetPricing`/`GetContent` before writes (`UpdateStock`, `BatchUpsertPricing`, `UpsertProduct`); secrets only in Worker env.
+- **Amazon.eg**: Professional Selling Account required; AWS account + IAM (card on file, free tier); Seller Central → Developer Central → private app → self-authorization; EU endpoint `https://sellingpartnerapi-eu.amazon.com`; Listings Items + Product Type Definitions (`VALIDATION_PREVIEW`), Orders API poll ~5 min; existing ASINs have GTINs, new ones may need free exemption or paid GS1; secrets only in Worker.
+
+---
+
+## 9. Immediate next work (in order)
+
+1. **Create the Supabase project** (blocked on user): run `supabase/schema.sql` + `supabase/seed.sql`, create the admin user, insert `admin_users`, put the real URL + anon key in `.env`.
+2. **Replace** placeholder WhatsApp number `201000000000` with the real business number (blocked on user).
+3. Build the single-account admin/PIM UI at `/admin` (Auth + TOTP, dashboard, products, variants/stock, channel mappings, sync status, subscribers, settings/panic).
+4. Cloudflare Worker sync engine (blocked on noon/Amazon API credentials; steps in `API-SETUP.md`).
+5. Deploy to Cloudflare Pages once the WhatsApp number and Supabase env are real.
+6. Optional remaining polish: swipe-hint only-on-first-visit; pointer parallax (±8px, ±4deg) on fine pointers; bottom-right ruler icon; verify `back.out` overshoot at desktop.
+
+---
+
+## 10. Useful commands
+
+```powershell
+# dev server (astro is not global)
+npm run dev -- --host 127.0.0.1 --port 4321
+
+# build
+npm run build
+
+# git status
+git status --short
+```
+
+Current dev server: running at `http://127.0.0.1:4321` (PID 6612). Use `astro dev stop` or kill that PID if needed. Preview harness is deleted; browser tab `tab_c42d07b1-c479-472f-b0e5-b7d7e98d0404` is the live AR tab (1296×849).
+
+Schema validation (temporary, outside the repo): `C:\Users\Admin\AppData\Local\Temp\opencode\gy-schema-check\check.mjs` runs `supabase/schema.sql` in PGlite and asserts the mirror cases + shared stock + anon subscriber insert. The mock Supabase is `mock-supabase.mjs` in the same folder (port 54321).
+
+---
+
+## 11. Marketplace / architecture reference links
+
+- noon Partner API docs: `https://noon-docs.noonpartners.dev`
+- noon partner login: `https://access.noon.partners`
+- Amazon SP-API EU endpoint: `https://sellingpartnerapi-eu.amazon.com`
+- Amazon merchant storefront: `https://www.amazon.eg/s?i=merchant-items&me=AOCZPPPPEXZY4&language=en`
+- noon brand page: `https://www.noon.com/egypt-en/p-67451/`
+- Project facts: `PROJECT-FACTS.md`

@@ -1,82 +1,87 @@
 # GY Fashion
 
 A bilingual (Arabic-first / English) brand storefront for **GY Fashion**, with a
-Supabase-backed product catalogue and a planned admin/PIM for syncing stock and
-price to **noon Egypt** and **Amazon.eg**.
+Supabase-backed catalogue and a planned single-admin PIM for keeping stock and
+price in sync with **noon Egypt** and **Amazon.eg**.
 
 > **Project facts, decisions and research:** see [`PROJECT-FACTS.md`](./PROJECT-FACTS.md).
+> **Marketplace API setup:** see [`API-SETUP.md`](./API-SETUP.md).
+> **Current build status / handoff:** see [`SESSION-STATUS.md`](./SESSION-STATUS.md).
 
 The storefront does **not** take payments. Product pages link to the existing
 noon/Amazon listings.
 
-## What is in this first version
+## What is in this version
 
-- Arabic RTL homepage, English homepage
-- Collection page and individual product pages for both languages
-- Editorial hero, lookbook, brand story, marketplace CTAs, WhatsApp contact
-- Responsive layout for mobile, tablet and desktop
-- Local product data that is easy to replace with the Supabase catalogue
-- Supabase schema for products, variants, channel mappings, inventory ledger,
-  order notifications, sync jobs and audit log
-- Priority mirror logic in the database view (`channel_stock`):
+- Arabic RTL homepage and English homepage
+- Full-viewport 2.5D hero: five colourways, swipe/keyboard/arrow control,
+  information drawer, RTL/LTR mirrored wipe and 3D panel tilt
+- Product rail with 1:1 white cutouts, names, prices and details links
+- Individual product pages with size table, colour switcher, noon/Amazon buy
+  buttons and a WhatsApp question link
+- Newsletter section: 10% code `GY10`, optional Supabase signup, WhatsApp handoff
+- Footer with shop, marketplace and contact links
+- 12 static pages, mobile-first, reduced-motion support, no-JS hero fallback
+- Supabase schema for products, variants, shared stock pools, channel mappings,
+  inventory ledger, order notifications, sync jobs, subscribers and audit log
+- Priority-mirror logic in the `channel_quantities` view:
   - 0 available → 0 on both channels
-  - 1 available → Amazon only (priority channel)
+  - 1 available → priority channel only (Amazon by default)
   - 2+ available → full quantity on both channels
   - optional `safety_stock` buffer per variant
+  - panic switch zeroes both channels
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 4321
 ```
 
-Open <http://localhost:4321>.
-
-Use `astro dev --background`, `astro dev status`, `astro dev logs` and
-`astro dev stop` if you prefer a managed background server.
+Open <http://127.0.0.1:4321>. Build with `npm run build`; output goes to `dist/`.
 
 ## Customise the storefront
 
-- Products, prices, sizes, images and marketplace search links:
-  `src/data/products.ts`
-- Store copy, navigation, WhatsApp number and marketplace URLs:
-  `src/data/site.ts`
+- Products, prices, sizes, colourways, marketplace URLs and all AR/EN copy:
+  `src/data/catalog.ts`
 - Visual language and responsive rules: `src/styles/global.css`
+- Product cutouts: `public/products/puffer-*.webp`
+- Logo: `public/logo.png` (use this exact file, never redraw it)
 
-The current images are editorial placeholders from Unsplash. Replace them with
-the brand's own photography before launch. The WhatsApp number is also a
-placeholder (`201000000000`) and must be replaced with the real WhatsApp
-Business number.
+The WhatsApp number is still a placeholder (`201000000000`). Replace it with the
+real WhatsApp Business number before launch.
 
 ## Supabase setup
 
+Full instructions: [`supabase/README.md`](./supabase/README.md).
+
 1. Create a free Supabase project.
-2. Open the SQL editor and run `supabase/schema.sql`.
-3. Create the single admin user in **Authentication → Users**.
-4. Insert that user into `public.admin_users` (the schema file contains the SQL).
+2. Run `supabase/schema.sql` in the SQL editor.
+3. Optional: run `supabase/seed.sql` to create the five colourways as draft
+   products with zero stock and the known ASIN/noon identifiers.
+4. Create the single admin user in **Authentication → Users**, then insert that
+   UUID into `public.admin_users`.
 5. Copy the project URL and anon key into `.env` (see `.env.example`).
 
-The public site is still static/local-data for now. The admin/PIM will use the
-Supabase client and the authenticated admin session.
+The public site still reads its catalogue from `src/data/catalog.ts`. The admin
+will read/write Supabase. The schema enforces RLS: the public can read active
+products/images and a safe stock-status view; the single admin has full PIM
+access; anonymous users may insert a newsletter email but cannot read the list.
 
-The schema includes row-level security: the public can only read active
-products/images and a safe catalogue view; the admin account has full access to
-the PIM tables. Marketplace secrets and the service-role key belong in the sync
-worker, never in the browser.
+Marketplace secrets and the service-role key belong in the sync worker, never in
+the browser or the Astro env.
 
 ## Sync model (API-based)
 
-Ongoing stock/price/content sync is **API-based**:
-
 - Save in admin → write to Supabase → enqueue a `sync_jobs` row
-- Cloudflare Worker picks up the job → noon/Amazon API → writes status/error back
+- Cloudflare Worker claims the job → noon/Amazon API → writes status/error back
 - Admin shows per-channel state, last sync time and errors
+- Shared stock pools (`stock_group` + `is_stock_owner`) stop navy/navy-red from
+  double-counting the same physical units
 
 CSV is **not** the sync mechanism. It is only an optional one-time import for
-the initial product catalogue. If the product list is small, products can be
-added manually in the admin instead. Existing noon/Amazon listings will be
-mapped by `external_sku` / `external_id` in `variant_channels`.
+the initial catalogue. Existing listings are mapped by `external_sku` /
+`external_id` in `variant_channels`.
 
 ## Deploy to Cloudflare Pages (free)
 
@@ -88,7 +93,8 @@ mapped by `external_sku` / `external_id` in `variant_channels`.
 
 ## Next milestones
 
-1. Admin/PIM UI: login + products + variant matrix + stock/price + channel mapping
+1. Admin/PIM UI: login + MFA + dashboard + product/variant matrix + stock/price +
+   channel mappings + subscribers + panic button
 2. noon API adapter: stock, price and content sync; QC status
 3. Amazon SP-API adapter: listings, variations and FBM quantity
 4. Order notifications: admin feed + WhatsApp contact; optional WhatsApp Cloud API
@@ -96,14 +102,14 @@ mapped by `external_sku` / `external_id` in `variant_channels`.
 
 ## Notes on cost
 
-The site/software stack is intended to stay at **$0**:
+The stack is intended to stay at **$0**:
 
 - Cloudflare Pages/Workers free tier
 - Supabase free tier (keep-alive cron to avoid the 7-day pause)
 - WhatsApp Business click-to-chat for customer contact
 - No paid domain, ads, email service or storage add-on
 
-Amazon SP-API requires an AWS account with a card on file, and a Professional
+Amazon SP-API requires an AWS account with a card on file and a Professional
 selling account; the APIs themselves are free. GS1 barcodes may be required for
-new products if a GTIN exemption is not granted. Existing listings from the
-brand's established storefronts already have their marketplace identifiers.
+new products if a GTIN exemption is not granted. Existing listings already have
+their marketplace identifiers.
