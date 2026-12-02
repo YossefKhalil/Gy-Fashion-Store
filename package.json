@@ -12,13 +12,13 @@
     "astro": "astro"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "astro": "^7.4.13",
     "gsap": "^3.15.1",
     "lenis": "^1.3.30"
   },
   "description": "A bilingual (Arabic-first / English) brand storefront for **GY Fashion**, with a Supabase-backed product catalogue and a planned admin/PIM for syncing stock and price to **noon Egypt** and **Amazon.eg**.",
   "main": "index.js",
-  "devDependencies": {},
   "keywords": [],
   "author": "",
   "license": "MIT"

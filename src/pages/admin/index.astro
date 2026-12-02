@@ -1,0 +1,746 @@
+---
+// GY Fashion — admin / PIM. Stock and price only; the rest is managed on
+// noon / Amazon. Static page; access is enforced by Supabase Auth + RLS.
+import "../../styles/admin.css";
+---
+
+<!doctype html>
+<html lang="ar" dir="rtl">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<title>لوحة التحكم — GY Fashion</title>
+		<meta name="theme-color" content="#f3eee6" />
+		<link rel="icon" href="/favicon.png" type="image/png" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600&display=swap"
+			rel="stylesheet"
+		/>
+	</head>
+	<body>
+		<div id="adm"></div>
+		<script>
+			import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+			const URL_ = import.meta.env.PUBLIC_SUPABASE_URL as string | undefined;
+			const KEY_ = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined;
+			const CONFIGURED = Boolean(URL_ && KEY_);
+
+			const AMAZON_SELLER = "https://sellercentral.amazon.eg/";
+			const NOON_SELLER = "https://seller.noon.com/";
+
+			type Product = { id: string; slug: string; name_ar: string; name_en: string };
+			type Variant = {
+				id: string;
+				product_id: string;
+				sku: string;
+				size: string;
+				colour_hex: string | null;
+				price: number;
+				stock: number;
+				reserved: number;
+				safety_stock: number;
+				stock_group: string | null;
+				is_stock_owner: boolean;
+				available: number;
+				_server: number;
+			};
+			type Image = { product_id: string; url: string; is_primary: boolean };
+			type Settings = { priority_channel: "noon" | "amazon"; sync_enabled: boolean; panic: boolean };
+			type View = "stock" | "prices" | "more";
+
+			const state = {
+				view: "stock" as View,
+				ready: false,
+				demo: false,
+				error: "",
+				notice: "",
+				loading: false,
+				user: null as { id: string; email: string | null } | null,
+				products: [] as Product[],
+				variants: [] as Variant[],
+				images: [] as Image[],
+				settings: null as Settings | null,
+			};
+
+			let supa: SupabaseClient | null = null;
+			const timers = new Map<string, number>();
+
+			/* ---------- helpers ---------- */
+			const esc = (s: unknown) =>
+				String(s ?? "").replace(/[&<>"']/g, (c) =>
+					({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
+				);
+			const mirror = (available: number, s: Settings | null) => {
+				if (!s || !s.sync_enabled || s.panic) return { noon: 0, amazon: 0 };
+				if (available >= 2) return { noon: available, amazon: available };
+				if (available === 1) return s.priority_channel === "noon" ? { noon: 1, amazon: 0 } : { noon: 0, amazon: 1 };
+				return { noon: 0, amazon: 0 };
+			};
+			const stOf = (available: number) => (available <= 0 ? "out" : available === 1 ? "low" : "ok");
+			const pillFor = (st: string) => (st === "ok" ? "pill--ok" : st === "low" ? "pill--low" : "pill--out");
+			const stLabel = (st: string) => (st === "ok" ? "متوفر" : st === "low" ? "آخر قطعة" : "نفد");
+			const mirrorLabel = (m: { noon: number; amazon: number }) => `نون ${m.noon} · أمازون ${m.amazon}`;
+			const imageOf = (pid: string) => {
+				const list = state.images.filter((i) => i.product_id === pid);
+				return (list.find((i) => i.is_primary) ?? list[0])?.url ?? "";
+			};
+			const variantsOf = (pid: string) =>
+				state.variants
+					.filter((v) => v.product_id === pid)
+					.sort((a, b) => Number(a.size) - Number(b.size) || a.sku.localeCompare(b.sku));
+			const ownerStock = (pid: string) =>
+				state.variants.filter((v) => v.product_id === pid && v.is_stock_owner).reduce((s, v) => s + v.stock, 0);
+			const priceOf = (pid: string) => {
+				const vs = state.variants.filter((v) => v.product_id === pid);
+				return vs.length ? vs[0].price : 0;
+			};
+
+			/* ---------- demo data ---------- */
+			function demoData() {
+				const plan: Record<string, number[]> = {
+					orange: [2, 1, 0, 3],
+					red: [5, 4, 2, 0],
+					pink: [2, 2, 2, 2],
+					navy: [0, 1, 4, 2],
+				};
+				const defs = [
+					{ slug: "orange", ar: "برتقالي", en: "Orange", hex: "#d9743f", px: "GY-ORG" },
+					{ slug: "red", ar: "أحمر", en: "Red", hex: "#b04345", px: "GY-RED" },
+					{ slug: "pink", ar: "وردي", en: "Pink", hex: "#c4608a", px: "GY-PNK" },
+					{ slug: "navy", ar: "كحلي", en: "Navy", hex: "#3d5a8f", px: "GY-NVY" },
+					{ slug: "navy-red", ar: "كحلي أحمر", en: "Navy Red", hex: "#4b3352", px: "GY-NVY-RED" },
+				];
+				const products: Product[] = [];
+				const variants: Variant[] = [];
+				const images: Image[] = [];
+				defs.forEach((d) => {
+					const pid = `p-${d.slug}`;
+					products.push({ id: pid, slug: d.slug, name_ar: `جاكيت أطفالي شتوي ${d.ar}`, name_en: d.en });
+					images.push({ product_id: pid, url: `/products/puffer-${d.slug}.webp`, is_primary: true });
+					const shared = d.slug === "navy-red";
+					[1, 2, 3, 4].forEach((size) => {
+						const stock = shared ? 0 : plan[d.slug][size - 1];
+						variants.push({
+							id: `v-${d.slug}-${size}`,
+							product_id: pid,
+							sku: `${d.px}-${size}`,
+							size: String(size),
+							colour_hex: d.hex,
+							price: 500,
+							stock,
+							reserved: 0,
+							safety_stock: 0,
+							stock_group: shared ? `GY-NVY-${size}` : null,
+							is_stock_owner: !shared,
+							available: stock,
+							_server: stock,
+						});
+					});
+				});
+				state.products = products;
+				state.variants = variants;
+				state.images = images;
+				state.settings = { priority_channel: "amazon", sync_enabled: true, panic: false };
+			}
+
+			/* ---------- load ---------- */
+			async function load() {
+				if (!supa || !state.user) return;
+				state.loading = true;
+				state.error = "";
+				render();
+				try {
+					const [{ data: isAdmin }, prods, vars, imgs, setts] = await Promise.all([
+						supa.from("admin_users").select("user_id").eq("user_id", state.user.id).maybeSingle(),
+						supa.from("products").select("id,slug,name_ar,name_en").order("name_en"),
+						supa
+							.from("variants")
+							.select(
+								"id,product_id,sku,size,colour_hex,price,stock,reserved,safety_stock,stock_group,is_stock_owner,available",
+							)
+							.order("sku"),
+						supa.from("product_images").select("product_id,url,is_primary").order("position"),
+						supa.from("settings").select("priority_channel,sync_enabled,panic").eq("singleton", true).maybeSingle(),
+					]);
+					if (!isAdmin) {
+						state.error = "هذا الحساب ليس حساب المسؤول. أضِف معرّف المستخدم (UUID) إلى جدول admin_users.";
+						state.ready = false;
+						state.loading = false;
+						render();
+						return;
+					}
+					if (prods.error) throw prods.error;
+					state.products = ((prods.data ?? []) as Record<string, unknown>[]).map((p) => ({
+						id: String(p.id),
+						slug: String(p.slug),
+						name_ar: String(p.name_ar),
+						name_en: String(p.name_en),
+					}));
+					state.variants = ((vars.data ?? []) as Record<string, unknown>[]).map((v) => ({
+						id: String(v.id),
+						product_id: String(v.product_id),
+						sku: String(v.sku),
+						size: String(v.size),
+						colour_hex: (v.colour_hex as string) ?? null,
+						price: Number(v.price),
+						stock: Number(v.stock),
+						reserved: Number(v.reserved),
+						safety_stock: Number(v.safety_stock),
+						stock_group: (v.stock_group as string) ?? null,
+						is_stock_owner: Boolean(v.is_stock_owner),
+						available: Number(v.available),
+						_server: Number(v.stock),
+					}));
+					state.images = ((imgs.data ?? []) as Record<string, unknown>[]).map((i) => ({
+						product_id: String(i.product_id),
+						url: String(i.url),
+						is_primary: Boolean(i.is_primary),
+					}));
+					state.settings = setts.data
+						? {
+								priority_channel: (setts.data as Record<string, unknown>).priority_channel as "noon" | "amazon",
+								sync_enabled: Boolean((setts.data as Record<string, unknown>).sync_enabled),
+								panic: Boolean((setts.data as Record<string, unknown>).panic),
+							}
+						: { priority_channel: "amazon", sync_enabled: true, panic: false };
+					state.ready = true;
+				} catch (e) {
+					state.error = `تعذّر تحميل البيانات: ${e instanceof Error ? e.message : String(e)}`;
+					state.ready = false;
+				}
+				state.loading = false;
+				render();
+			}
+
+			/* ---------- stock ---------- */
+			function setStock(id: string, value: number) {
+				const v = state.variants.find((x) => x.id === id);
+				if (!v) return;
+				const next = Math.max(0, Math.round(value));
+				if (next === v.stock) return;
+				v.stock = next;
+				v.available = Math.max(next - v.reserved - v.safety_stock, 0);
+				const input = document.querySelector<HTMLInputElement>(`input[data-role="stock"][data-id="${id}"]`);
+				if (input) input.value = String(next);
+				syncStock();
+				const t = timers.get(id);
+				if (t) clearTimeout(t);
+				markSave(id, "saving");
+				timers.set(
+					id,
+					window.setTimeout(() => {
+						timers.delete(id);
+						void persistStock(id);
+					}, 500),
+				);
+			}
+
+			async function persistStock(id: string) {
+				const v = state.variants.find((x) => x.id === id);
+				if (!v) return;
+				const target = v.stock;
+				if (state.demo || !supa) {
+					v._server = target;
+					markSave(id, "ok");
+					return;
+				}
+				try {
+					const { data, error } = await supa
+						.from("variants")
+						.update({ stock: target })
+						.eq("id", id)
+						.select("id,stock,available")
+						.single();
+					if (error) throw error;
+					const row = data as unknown as { stock: number; available: number };
+					const delta = target - v._server;
+					v._server = row.stock;
+					v.stock = row.stock;
+					v.available = row.available;
+					void supa
+						.from("inventory_ledger")
+						.insert({ variant_id: id, delta, reason: "admin_set", actor: state.user?.id ?? null })
+						.then(() => {});
+					markSave(id, "ok");
+					syncStock();
+				} catch (e) {
+					v.stock = v._server;
+					v.available = Math.max(v._server - v.reserved - v.safety_stock, 0);
+					const input = document.querySelector<HTMLInputElement>(`input[data-role="stock"][data-id="${id}"]`);
+					if (input) input.value = String(v.stock);
+					markSave(id, "err");
+					syncStock();
+					console.warn("stock save failed", e);
+				}
+			}
+
+			/* ---------- price ---------- */
+			function queuePrice(pid: string, value: number) {
+				if (!Number.isFinite(value) || value < 0) return;
+				state.variants.filter((v) => v.product_id === pid).forEach((v) => (v.price = value));
+				const key = `price:${pid}`;
+				const t = timers.get(key);
+				if (t) clearTimeout(t);
+				markSave(key, "saving");
+				timers.set(
+					key,
+					window.setTimeout(() => {
+						timers.delete(key);
+						void persistPrice(pid, value);
+					}, 600),
+				);
+			}
+
+			async function persistPrice(pid: string, value: number) {
+				const key = `price:${pid}`;
+				if (state.demo || !supa) {
+					markSave(key, "ok");
+					return;
+				}
+				try {
+					const { error } = await supa.from("variants").update({ price: value }).eq("product_id", pid);
+					if (error) throw error;
+					markSave(key, "ok");
+				} catch (e) {
+					markSave(key, "err");
+					console.warn("price save failed", e);
+				}
+			}
+
+			/* ---------- settings ---------- */
+			async function saveSettings(patch: Partial<Settings>) {
+				if (!state.settings) return;
+				Object.assign(state.settings, patch);
+				render();
+				syncStock();
+				if (state.demo || !supa) return;
+				const { error } = await supa.from("settings").update(patch).eq("singleton", true);
+				if (error) state.error = `تعذّر حفظ الإعدادات: ${error.message}`;
+			}
+
+			async function togglePanic(on: boolean) {
+				if (!state.settings) return;
+				if (!state.demo && supa) {
+					const { error } = await supa.rpc("set_panic", { p_on: on });
+					if (error) {
+						state.error = `تعذّر تغيير حالة الإيقاف: ${error.message}`;
+						render();
+						return;
+					}
+				}
+				state.settings.panic = on;
+				render();
+				syncStock();
+			}
+
+			/* ---------- incremental updates ---------- */
+			function markSave(key: string, s: "saving" | "ok" | "err") {
+				const el = document.querySelector<HTMLElement>(`[data-save="${key}"]`);
+				if (!el) return;
+				el.dataset.s = s;
+				el.textContent = s === "saving" ? "…" : s === "ok" ? "✓" : "!";
+				if (s === "ok")
+					window.setTimeout(() => {
+						const e2 = document.querySelector<HTMLElement>(`[data-save="${key}"]`);
+						if (e2 && e2.dataset.s === "ok") {
+							e2.dataset.s = "";
+							e2.textContent = "";
+						}
+					}, 1400);
+			}
+
+			function syncStock() {
+				document.querySelectorAll<HTMLElement>("[data-mirror]").forEach((el) => {
+					const v = state.variants.find((x) => x.id === el.dataset.mirror);
+					if (!v) return;
+					el.textContent = mirrorLabel(mirror(v.available, state.settings));
+				});
+				document.querySelectorAll<HTMLElement>("[data-status]").forEach((el) => {
+					const v = state.variants.find((x) => x.id === el.dataset.status);
+					if (!v) return;
+					const st = stOf(v.available);
+					el.className = `pill ${pillFor(st)}`;
+					el.textContent = stLabel(st);
+				});
+				document.querySelectorAll<HTMLElement>("[data-total]").forEach((el) => {
+					el.textContent = `${ownerStock(el.dataset.total as string)} قطعة`;
+				});
+			}
+
+			/* ---------- render ---------- */
+			function render() {
+				const root = document.getElementById("adm");
+				if (!root) return;
+				if (!CONFIGURED && !state.demo) {
+					root.innerHTML = viewNotConfigured();
+					return;
+				}
+				if (!state.user) {
+					root.innerHTML = viewLogin();
+					return;
+				}
+				if (state.error && !state.ready) {
+					root.innerHTML = viewError();
+					return;
+				}
+				root.innerHTML = viewApp();
+				syncStock();
+			}
+
+			function logo(w: number) {
+				return `<img class="adm__mark" src="/logo.png" alt="GY Fashion" width="${w}" height="${w}" style="width:${w}px;height:${w}px" />`;
+			}
+
+			function viewNotConfigured() {
+				return `<div class="login"><div class="login__inner">
+					${logo(54)}
+					<h1>لوحة تحكم GY</h1>
+					<p class="login__lead">لم يتم ربط Supabase بعد.</p>
+					<div class="notice">
+						شغّل <code class="inline">supabase/schema.sql</code> ثم أضِف المتغيّرات إلى <code class="inline">.env</code>:
+						<ol>
+							<li><code class="inline">PUBLIC_SUPABASE_URL</code></li>
+							<li><code class="inline">PUBLIC_SUPABASE_ANON_KEY</code></li>
+							<li>أنشئ مستخدم المسؤول وأدخِل الـ UUID في <code class="inline">admin_users</code></li>
+						</ol>
+					</div>
+					<button class="btn btn--ghost btn--block" data-act="demo">معاينة الواجهة (بيانات تجريبية)</button>
+				</div></div>`;
+			}
+
+			function viewError() {
+				return `<div class="login"><div class="login__inner">
+					${logo(54)}
+					<h1>لوحة تحكم GY</h1>
+					<div class="alert alert--err">${esc(state.error)}</div>
+					<button class="btn btn--block" data-act="signout">تسجيل الخروج</button>
+				</div></div>`;
+			}
+
+			function viewLogin() {
+				return `<div class="login"><div class="login__inner">
+					${logo(54)}
+					<h1>لوحة تحكم GY</h1>
+					<p class="login__lead">سجّل الدخول لإدارة المخزون والأسعار.</p>
+					${state.notice ? `<div class="notice">${esc(state.notice)}</div>` : ""}
+					${state.error ? `<div class="alert alert--err">${esc(state.error)}</div>` : ""}
+					<form data-act="signin">
+						<label class="field">
+							<span class="field__label">البريد الإلكتروني</span>
+							<input class="input" type="email" name="email" autocomplete="username" required />
+						</label>
+						<label class="field">
+							<span class="field__label">كلمة المرور</span>
+							<input class="input" type="password" name="password" autocomplete="current-password" required />
+						</label>
+						<button class="btn btn--block" type="submit">تسجيل الدخول</button>
+					</form>
+				</div></div>`;
+			}
+
+			function viewApp() {
+				const tabs: Array<{ id: View; label: string; icon: string }> = [
+					{ id: "stock", label: "المخزون", icon: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>' },
+					{ id: "prices", label: "الأسعار", icon: '<path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z"/><circle cx="8" cy="8" r="1.6"/>' },
+					{ id: "more", label: "المزيد", icon: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>' },
+				];
+				const body =
+					state.loading || !state.ready
+						? `<div class="skeleton">جارٍ التحميل…</div>`
+						: state.view === "stock"
+							? viewStock()
+							: state.view === "prices"
+								? viewPrices()
+								: viewMore();
+				return `${bar()}
+					${state.demo ? `<div class="adm__banner">معاينة — بيانات تجريبية، لن تُحفظ تغييراتك.</div>` : ""}
+					<div class="adm__main">
+						<section class="adm__view" data-view="stock" ${state.view === "stock" ? "" : "hidden"}>${state.view === "stock" ? body : ""}</section>
+						<section class="adm__view" data-view="prices" ${state.view === "prices" ? "" : "hidden"}>${state.view === "prices" ? body : ""}</section>
+						<section class="adm__view" data-view="more" ${state.view === "more" ? "" : "hidden"}>${state.view === "more" ? body : ""}</section>
+					</div>
+					<nav class="adm__tabs" role="tablist">
+						${tabs
+							.map(
+								(t) => `<button class="tab" role="tab" data-act="tab" data-view="${t.id}" aria-selected="${state.view === t.id}">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${t.icon}</svg>
+									<span>${t.label}</span>
+								</button>`,
+							)
+							.join("")}
+					</nav>`;
+			}
+
+			function bar() {
+				const dot = state.demo ? 0 : state.ready ? 1 : 2;
+				const label = state.demo ? "معاينة" : state.ready ? "متصل" : "خطأ";
+				return `<header class="adm__bar">
+					${logo(32)}
+					<div>
+						<p class="adm__title">لوحة التحكم</p>
+						<p class="adm__sub">GY FASHION · PIM</p>
+					</div>
+					<span class="adm__spacer"></span>
+					<span class="adm__conn"><span class="adm__dot" data-on="${dot}"></span>${label}</span>
+					<button class="btn btn--ghost" style="min-height:38px;padding:0 14px;font-size:13px" data-act="signout">خروج</button>
+				</header>`;
+			}
+
+			/* ---------- stock (all sizes, one page) ---------- */
+			function viewStock() {
+				if (!state.products.length)
+					return `<p class="adm__lead">لا توجد منتجات بعد. شغّل <code class="inline">supabase/seed.sql</code>.</p>`;
+				const lead = state.demo
+					? "كل المقاسات في صفحة واحدة. اضغط − / + للتعديل — يُحسب المتاح ويُوزَّع على القناتين تلقائيًا."
+					: "كل المقاسات في صفحة واحدة. اضغط − / + للتعديل ويُحفظ تلقائيًا.";
+				return `<p class="adm__lead">${lead}</p>${state.products.map(stockGroup).join("")}`;
+			}
+
+			function stockGroup(p: Product) {
+				const vs = variantsOf(p.id);
+				return `<section class="group">
+					<header class="group__head">
+						<span class="group__dot" style="background:${esc(vs[0]?.colour_hex ?? "#151412")}"></span>
+						<p class="group__name">${esc(p.name_ar)}</p>
+						<span class="group__total" data-total="${p.id}">${ownerStock(p.id)} قطعة</span>
+					</header>
+					<div>${vs.map(stockRow).join("")}</div>
+				</section>`;
+			}
+
+			function stockRow(v: Variant) {
+				if (!v.is_stock_owner) {
+					return `<div class="row">
+						<span class="row__size">${esc(v.size)}</span>
+						<div class="row__body">
+							<div class="row__ctl"><span class="pill pill--ghost" data-status="${v.id}">—</span></div>
+							<div class="row__meta"><span class="row__shared">يتبع مخزون ${esc(v.stock_group ?? "—")}</span></div>
+						</div>
+					</div>`;
+				}
+				const m = mirror(v.available, state.settings);
+				const st = stOf(v.available);
+				const avail = v.stock !== v.available ? `<span class="row__avail">المتاح ${v.available}</span>` : "";
+				return `<div class="row">
+					<span class="row__size">${esc(v.size)}</span>
+					<div class="row__body">
+						<div class="row__ctl">
+							<span class="step" dir="ltr">
+								<button class="step__btn" data-act="dec" data-id="${v.id}" aria-label="إنقاص ${esc(v.sku)}">−</button>
+								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.stock}" data-role="stock" data-id="${v.id}" aria-label="مخزون ${esc(v.sku)}" />
+								<button class="step__btn" data-act="inc" data-id="${v.id}" aria-label="زيادة ${esc(v.sku)}">+</button>
+							</span>
+							<span class="save" data-save="${v.id}" data-s=""></span>
+							<span class="pill ${pillFor(st)}" data-status="${v.id}">${stLabel(st)}</span>
+						</div>
+						<div class="row__meta">
+							<span class="pill pill--ghost pill--plain" data-mirror="${v.id}">${mirrorLabel(m)}</span>
+							${avail}
+						</div>
+					</div>
+				</div>`;
+			}
+
+			/* ---------- prices ---------- */
+			function viewPrices() {
+				if (!state.products.length) return `<p class="adm__lead">لا توجد منتجات بعد.</p>`;
+				return `<p class="adm__lead">سعر واحد لكل منتج، يُطبَّق على كل المقاسات وعلى نون وأمازون.</p>
+					${state.products
+						.map((p) => {
+							const img = imageOf(p.id);
+							return `<div class="price-row">
+								${img ? `<img class="price-row__thumb" src="${esc(img)}" alt="" />` : `<span class="price-row__thumb"></span>`}
+								<div class="price-row__names">
+									<p class="price-row__name">${esc(p.name_ar)}</p>
+									<p class="price-row__meta">${variantsOf(p.id).filter((v) => v.is_stock_owner).length} مقاسات</p>
+								</div>
+								<div class="price-row__field">
+									<input class="price-row__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id)}" data-role="price" data-id="${p.id}" aria-label="سعر ${esc(p.name_ar)}" dir="ltr" />
+									<span class="price-row__cur">ج.م</span>
+									<span class="save" data-save="price:${p.id}" data-s=""></span>
+								</div>
+							</div>`;
+						})
+						.join("")}`;
+			}
+
+			/* ---------- more ---------- */
+			function viewMore() {
+				const s = state.settings;
+				return `<p class="adm__lead">هنا فقط المخزون والأسعار. الأسماء والأوصاف والصور تُدار من لوحة نون وأمازون.</p>
+					<div class="card">
+						<div class="card__head"><h2 class="card__title">إدارة باقي البيانات</h2></div>
+						<div class="linkbtns">
+							<a class="linkbtn" href="${AMAZON_SELLER}" target="_blank" rel="noopener">
+								<span class="linkbtn__brand linkbtn__brand--amazon">أمازون</span>
+								<span class="linkbtn__text">لوحة البائع</span>
+								<span class="linkbtn__go" aria-hidden="true">↗</span>
+							</a>
+							<a class="linkbtn" href="${NOON_SELLER}" target="_blank" rel="noopener">
+								<span class="linkbtn__brand linkbtn__brand--noon">نون</span>
+								<span class="linkbtn__text">Seller Lab</span>
+								<span class="linkbtn__go" aria-hidden="true">↗</span>
+							</a>
+						</div>
+						<p class="card__note">عدّل العناوين والأوصاف والصور والحالة من هناك. الموقع يعرض نفس المنتج، وهذا اللوح للمخزون والسعر فقط.</p>
+					</div>
+					${
+						s
+							? `<div class="card">
+						<div class="card__head"><h2 class="card__title">سياسة المخزون</h2></div>
+						<div class="seg" style="margin-top:12px" role="group" aria-label="قناة الأولوية">
+							<button class="seg__opt" data-act="priority" data-ch="amazon" aria-pressed="${s.priority_channel === "amazon"}">أولوية أمازون</button>
+							<button class="seg__opt" data-act="priority" data-ch="noon" aria-pressed="${s.priority_channel === "noon"}">أولوية نون</button>
+						</div>
+						<div class="switch" style="margin-top:6px">
+							<div class="switch__text"><p class="switch__title">تشغيل المزامنة</p><p class="switch__hint">عند الإيقاف يظهر المنتج «نفد» على القناتين.</p></div>
+							<button class="toggle" data-act="sync" aria-pressed="${s.sync_enabled}" aria-label="تشغيل المزامنة"></button>
+						</div>
+						<div class="switch">
+							<div class="switch__text"><p class="switch__title">إيقاف طارئ</p><p class="switch__hint">يصفّر الكميات على القناتين فورًا.</p></div>
+							<button class="toggle toggle--danger" data-act="panic" aria-pressed="${s.panic}" aria-label="إيقاف طارئ"></button>
+						</div>
+					</div>`
+							: ""
+					}
+					<button class="btn btn--ghost btn--block" data-act="signout">تسجيل الخروج</button>`;
+			}
+
+			/* ---------- events ---------- */
+			document.addEventListener("click", (ev) => {
+				const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
+				if (!el) return;
+				const act = el.dataset.act;
+				if (act === "tab") {
+					state.view = el.dataset.view as View;
+					render();
+					return;
+				}
+				if (act === "inc" || act === "dec") {
+					const id = el.dataset.id as string;
+					const v = state.variants.find((x) => x.id === id);
+					if (v) setStock(id, v.stock + (act === "inc" ? 1 : -1));
+					return;
+				}
+				if (act === "priority") {
+					void saveSettings({ priority_channel: el.dataset.ch as "noon" | "amazon" });
+					return;
+				}
+				if (act === "sync") {
+					void saveSettings({ sync_enabled: !state.settings?.sync_enabled });
+					return;
+				}
+				if (act === "panic") {
+					void togglePanic(!state.settings?.panic);
+					return;
+				}
+				if (act === "demo") {
+					state.demo = true;
+					state.user = { id: "demo", email: "demo@gy" };
+					state.ready = false;
+					demoData();
+					state.ready = true;
+					render();
+					return;
+				}
+				if (act === "signout") {
+					void signOut();
+				}
+			});
+
+			document.addEventListener("input", (ev) => {
+				const el = ev.target as HTMLElement;
+				if (el.dataset?.role === "price") {
+					const pid = el.dataset.id as string;
+					const val = Number((el as HTMLInputElement).value);
+					if (Number.isFinite(val)) queuePrice(pid, Math.max(0, val));
+				}
+			});
+
+			document.addEventListener("change", (ev) => {
+				const el = ev.target as HTMLElement;
+				if (el.dataset?.role === "stock") {
+					const id = el.dataset.id as string;
+					const val = Number((el as HTMLInputElement).value);
+					setStock(id, Number.isFinite(val) ? val : 0);
+					return;
+				}
+				if (el.dataset?.role === "price") {
+					const pid = el.dataset.id as string;
+					const val = Number((el as HTMLInputElement).value);
+					if (Number.isFinite(val)) queuePrice(pid, Math.max(0, val));
+				}
+			});
+
+			document.addEventListener("submit", (ev) => {
+				const form = ev.target as HTMLFormElement;
+				if (form.dataset.act !== "signin") return;
+				ev.preventDefault();
+				const fd = new FormData(form);
+				void signIn(String(fd.get("email") ?? ""), String(fd.get("password") ?? ""));
+			});
+
+			/* ---------- auth ---------- */
+			async function signIn(email: string, password: string) {
+				if (!supa) return;
+				state.error = "";
+				state.notice = "";
+				render();
+				const { data, error } = await supa.auth.signInWithPassword({ email, password });
+				if (error) {
+					state.error = error.message === "Invalid login credentials" ? "بيانات الدخول غير صحيحة." : error.message;
+					render();
+					return;
+				}
+				if (!data.session) {
+					state.notice = "تم إنشاء الحساب. أكّد بريدك الإلكتروني ثم سجّل الدخول.";
+					render();
+					return;
+				}
+				state.user = { id: data.user.id, email: data.user.email ?? null };
+				await load();
+			}
+
+			async function signOut() {
+				if (supa && !state.demo) await supa.auth.signOut();
+				state.user = null;
+				state.demo = false;
+				state.ready = false;
+				state.products = [];
+				state.variants = [];
+				state.images = [];
+				state.error = "";
+				state.notice = "";
+				render();
+			}
+
+			async function boot() {
+				if (!CONFIGURED) {
+					render();
+					return;
+				}
+				supa = createClient(URL_ as string, KEY_ as string);
+				const { data } = await supa.auth.getSession();
+				if (data.session) {
+					state.user = { id: data.session.user.id, email: data.session.user.email ?? null };
+					await load();
+				} else {
+					render();
+				}
+				supa.auth.onAuthStateChange((event) => {
+					if (event === "SIGNED_OUT") {
+						state.user = null;
+						state.ready = false;
+						render();
+					}
+				});
+			}
+
+			void boot();
+		</script>
+	</body>
+</html>
