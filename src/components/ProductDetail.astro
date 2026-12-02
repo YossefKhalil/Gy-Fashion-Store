@@ -89,22 +89,33 @@ const channels = [
 						<span class="buy__arrow" aria-hidden="true">↗</span>
 					</a>
 
-					<div
-						class:list={["size-run", `size-run--${channel.key}`]}
+					<a
+						class:list={["size-board", `size-board--${channel.key}`]}
+						href="#sizes"
 						data-stock-panel={channel.key}
 						data-colour={colorway.name.en}
 						data-size-label={t.productPage.sizeLabel}
 						data-in-label={t.productPage.inStock}
 						data-low-label={t.productPage.lowStock}
 						data-out-label={t.productPage.soldOut}
-						aria-label={t.productPage.availableSizes}
+						data-available-label={t.productPage.availableSizes}
+						data-guide-label={t.productPage.viewGuide}
+						aria-label={`${t.productPage.availableSizes}: ${sizes
+							.map((s) => `${t.productPage.sizeLabel} ${s.label[lang]}`)
+							.join(" · ")} — ${t.productPage.viewGuide}`}
 					>
 						{sizes.map((s) => (
-							<span class="size-run__size" data-size={s.label.en} data-state="in">
-								{s.label[lang]}
+							<span class="size-board__cell" data-size={s.label.en} data-state="in" aria-hidden="true">
+								<span class="size-board__prefix">{t.productPage.sizeLabel}</span>
+								<span class="size-board__num">{s.label[lang]}</span>
 							</span>
 						))}
-					</div>
+						<span class="size-board__go" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+								<path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+						</span>
+					</a>
 				</div>
 			))}
 
@@ -166,27 +177,31 @@ const channels = [
 </div>
 
 <script>
-	const panels = Array.from(document.querySelectorAll<HTMLElement>("[data-stock-panel]"));
+	const boards = Array.from(document.querySelectorAll<HTMLElement>("[data-stock-panel]"));
 
-	if (panels.length) {
-		const updateLabel = (panel: HTMLElement) => {
-			const available = Array.from(panel.querySelectorAll<HTMLElement>(".size-run__size"))
-				.filter((size) => size.dataset.state !== "out")
-				.map((size) => size.textContent?.trim() ?? "")
+	if (boards.length) {
+		const labelFor = (board: HTMLElement) => {
+			const prefix = board.dataset.sizeLabel ?? "";
+			const available = Array.from(board.querySelectorAll<HTMLElement>(".size-board__cell"))
+				.filter((cell) => cell.dataset.state !== "out")
+				.map((cell) => {
+					const num = cell.querySelector(".size-board__num")?.textContent?.trim() ?? "";
+					return num ? `${prefix} ${num}`.trim() : "";
+				})
 				.filter(Boolean);
-			panel.setAttribute(
-				"aria-label",
-				available.length ? `${panel.dataset.sizeLabel ?? ""}: ${available.join(", ")}` : "",
-			);
+			const head = board.dataset.availableLabel ?? "";
+			const guide = board.dataset.guideLabel ?? "";
+			const summary = available.length ? available.join(" · ") : board.dataset.outLabel ?? "";
+			board.setAttribute("aria-label", `${head}: ${summary} — ${guide}`);
 		};
 
-		panels.forEach(updateLabel);
+		boards.forEach(labelFor);
 
 		const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL;
 		const supabaseKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
 
 		if (supabaseUrl && supabaseKey) {
-			const colour = panels[0].dataset.colour ?? "";
+			const colour = boards[0].dataset.colour ?? "";
 			const query = `select=size,noon_status,amazon_status&colour_en=eq.${encodeURIComponent(colour)}`;
 
 			fetch(`${supabaseUrl}/rest/v1/public_channel_stock?${query}`, {
@@ -195,15 +210,15 @@ const channels = [
 				.then((response) => (response.ok ? response.json() : []))
 				.then((rows: Array<Record<string, string>>) => {
 					if (!Array.isArray(rows)) return;
-					panels.forEach((panel) => {
-						const field = panel.dataset.stockPanel === "amazon" ? "amazon_status" : "noon_status";
-						panel.querySelectorAll<HTMLElement>(".size-run__size").forEach((size) => {
-							const row = rows.find((item) => String(item.size) === size.dataset.size);
+					boards.forEach((board) => {
+						const field = board.dataset.stockPanel === "amazon" ? "amazon_status" : "noon_status";
+						board.querySelectorAll<HTMLElement>(".size-board__cell").forEach((cell) => {
+							const row = rows.find((item) => String(item.size) === cell.dataset.size);
 							if (!row) return;
-							size.dataset.state =
+							cell.dataset.state =
 								row[field] === "in_stock" ? "in" : row[field] === "low_stock" ? "low" : "out";
 						});
-						updateLabel(panel);
+						labelFor(board);
 					});
 				})
 				.catch(() => {
