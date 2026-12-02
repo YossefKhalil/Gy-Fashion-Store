@@ -16,6 +16,12 @@ pnpm-debug.log*
 # environment variables
 .env
 .env.production
+.env.*.local
+
+# wrangler local secrets (Worker)
+.dev.vars
+worker/.dev.vars
+worker/.dev.vars.*
 
 # macOS-specific files
 .DS_Store
