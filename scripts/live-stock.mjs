@@ -101,12 +101,28 @@ const statusFor = (qty) => (qty == null ? null : qty <= 0 ? "sold_out" : qty ===
 async function fetchNoon() {
   const rawCreds = (process.env.NOON_CREDENTIALS_JSON || "").trim();
   const warehouse = (process.env.NOON_WAREHOUSE_CODE || "").trim();
-  if (!rawCreds || !warehouse) {
-    console.log("[noon][skip] NOON_CREDENTIALS_JSON and/or NOON_WAREHOUSE_CODE not set.");
+  if (!rawCreds) {
+    console.log("[noon][skip] NOON_CREDENTIALS_JSON not set.");
     return null;
   }
   try {
     const cookie = await noonLogin(parseNoonCreds(rawCreds));
+
+    // Discovery: list warehouses so the FBPI warehouse code can be read from the log.
+    try {
+      const wh = await noonPost(cookie, "/v1/warehouses/list", {});
+      console.log("[noon] /v1/warehouses/list:\n" + JSON.stringify(wh, null, 2));
+    } catch (error) {
+      console.warn("[noon] warehouse list failed: " + error.message);
+    }
+
+    if (!warehouse) {
+      console.log(
+        "[noon][skip] NOON_WAREHOUSE_CODE not set — read the code from the warehouse list above, add it as a secret, and re-run.",
+      );
+      return null;
+    }
+
     const ids = Object.keys(marketplace.noon.skus);
     const skus = [...new Set(ids.flatMap((id) => Object.values(noonSkusFor(id))))];
     console.log(`[noon] logged in. Querying ${skus.length} SKU(s) at ${warehouse}.`);

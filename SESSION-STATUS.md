@@ -220,6 +220,8 @@ Supersedes the `.size-board` capsule from §7-2/§7-5. The old separate pill row
 - **Secrets (GitHub → Settings → Secrets and variables → Actions):** `NOON_CREDENTIALS_JSON` (the service-account `.json`, pasted whole) + `NOON_WAREHOUSE_CODE` (noon; Stock/Pricing viewer scope) + `APIFY_TOKEN` (Amazon).
 - **First run is a smoke test:** the script prints the raw noon responses so the exact payload shape (per-size vs per-colour stock) can be confirmed before the mapping is finalised.
 - **Amazon wired via Apify** (`saswave/amazon-product-scraper`, per-result ~$0.001 → ≈$0.36/mo, inside Apify's $5 free credit). Returns product-level price + availability: all four Amazon size cells share one status, price is exact. **ToS caveat:** scraping Amazon breaches its Conditions of Use (low practical risk at this volume). SP-API can replace this later without changing the JSON shape or the site.
+- **Data fix:** **navy-red is not listed** on noon or Amazon (user, 2026-12-03). `src/data/marketplace.json` no longer maps it and `catalog.ts` guards `noonUrl`, so the navy-red page shows **no marketplace buy buttons** (WhatsApp only). Only `navy` (yellow lining) is listed. Verified: navy = 2 buy units, navy-red = 0.
+- **Warehouse discovery:** the script now calls noon `POST /v1/warehouses/list` (Warehouse Platform) on every run and logs it, so `NOON_WAREHOUSE_CODE` can be read from the Action log instead of hunted down.
 
 ---
 

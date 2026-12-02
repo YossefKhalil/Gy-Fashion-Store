@@ -46,10 +46,12 @@ export const product = {
 
 // Marketplace links, built from src/data/marketplace.json so the SKUs/ASINs
 // live in one place (the live-stock script reads the same file).
-const noonSkus = marketplace.noon.skus as Record<ColorId, string>;
+const noonSkus = marketplace.noon.skus as Partial<Record<ColorId, string>>;
 const amazonAsins = marketplace.amazon.asins as Record<string, string | undefined>;
 const noonUrl = (id: ColorId) =>
-	`https://www.noon.com/egypt-en/${marketplace.noon.slug}/${noonSkus[id]}/p/`;
+	noonSkus[id]
+		? `https://www.noon.com/egypt-en/${marketplace.noon.slug}/${noonSkus[id]}/p/`
+		: undefined;
 const amazonUrl = (id: ColorId) =>
 	amazonAsins[id] ? `https://www.amazon.eg/-/en/dp/${amazonAsins[id]}/` : undefined;
 

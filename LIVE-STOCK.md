@@ -66,6 +66,13 @@ Set these as **repository secrets** (Settings → Secrets and variables → Acti
 The noon credential needs the **Stock (warehouse)** viewer scope; add **Pricing**
 for the price read.
 
+### Finding `NOON_WAREHOUSE_CODE`
+
+You don't have to hunt for it. On the first run the script calls noon
+`POST /v1/warehouses/list` and prints your warehouses — read the FBPI warehouse
+code from that log, add it as the `NOON_WAREHOUSE_CODE` secret, and re-run. It's
+also visible in noon Seller Lab under the FBPI warehouse.
+
 > The first run is a **smoke test**: the script prints the raw responses so the
 > exact payload shape (per-size vs per-colour stock) can be confirmed before the
 > mapping is finalised.
