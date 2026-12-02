@@ -97,7 +97,7 @@ Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-vie
 ## 7. Current code state (hero + storefront built; mobile and desktop reviewed)
 
 - **Committed and pushed** to `https://github.com/YossefKhalil/Gy-Fashion-Store` on `main` (baseline commit `a5ae87b`, 2026-12-02). Working tree was clean before this status note.
-- `package.json`: `astro ^7.4.14`, `@supabase/supabase-js ^2.120.0`, `gsap ^3.15.1`, `lenis ^1.3.30`. Node `>=24` (`.node-version` `24.22.1`).
+- `package.json`: `astro ^7.4.14`, `@supabase/supabase-js ^2.120.0`, `gsap ^3.15.1`, `lenis ^1.3.30`. Node pinned by `.node-version` `24.22.1` (no `engines` field — Cloudflare reads it and resolves ranges to too-new versions).
 - **`src/data/catalog.ts`** — `site` (WhatsApp placeholder `201000000000`, `github` repo URL), `ColorId`, five `colorways`, `imageDims`, `productHref(id, lang)`, `product` (`line` AR `"جاكيت أطفالي شتوي"` / EN `"Kids' Winter Jacket"`, `drop` both `"GY FASHION"`, `price: 500`), `sizes` 1–4, AR/EN `copy` blocks: `nav/meta/more/swipe/stage/drawer`, plus `shop`, `subscribe`, `footer`, `productPage`. No Cairo.
   - Copy uses **Amazon** only (no “Amazon Egypt”); Arabic uses **نون**, English keeps **noon**.
   - Product description now carries hood, lining and front zip inline; the old fact chips are gone.
@@ -204,7 +204,7 @@ Supersedes the `.size-board` capsule from §7-2/§7-5. The old separate pill row
 
 ### 7C. Toolchain refresh to current (2026-12-02)
 
-- **Node:** `.node-version` `22.23.4` → **`24.22.1`**; `package.json` `engines.node` `>=22.23.4` → **`>=24`**. Node 26 is the current Active LTS, but **Cloudflare Pages' build image only ships Node 22 and 24**, and its `node-build` had no definition yet for 24.23.0 — the first Pages deploy failed with `node-build: definition not found: 24.23.0`. Pin **24.22.1** (the preinstalled version) in both `.node-version` and the Pages `NODE_VERSION` env var.
+- **Node:** `.node-version` `22.23.4` → **`24.22.1`**. **Removed `package.json` `engines.node`** — Cloudflare's build reads that field and resolved the `>=24` range to 24.23.0, which its `node-build` has no definition for (`node-build: definition not found: 24.23.0`, failing builds in under a minute). The `.node-version` file is now the **single source of truth**; do **not** also set a `NODE_VERSION` env var, because the dashboard variable overrides the file.
 - **Astro** `^7.4.13` → **`^7.4.14`** (latest; `npm outdated` now clean).
 - **Already current:** `@supabase/supabase-js 2.120.0`, `gsap 3.15.1`, `lenis 1.3.30`. `npm audit`: **0 vulnerabilities**.
 - **Verified:** `npm install` clean (removed 3 stale packages, changed 4), `npm run build` → 13 pages, dev server restarted on Astro 7.4.14, `/`, `/product/navy` and `/admin` all return 200.
