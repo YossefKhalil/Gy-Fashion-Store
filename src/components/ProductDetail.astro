@@ -72,9 +72,9 @@ const channels = [
 
 		<div class="product__buy">
 			{channels.map((channel) => (
-				<div class:list={["buy-block", `buy-block--${channel.key}`]}>
+				<div class:list={["buyunit", `buyunit--${channel.key}`]}>
 					<a
-						class:list={["buy", `buy--${channel.key}`]}
+						class:list={["buyunit__buy", `buy--${channel.key}`]}
 						href={channel.url}
 						target="_blank"
 						rel="noopener"
@@ -90,7 +90,7 @@ const channels = [
 					</a>
 
 					<a
-						class:list={["size-board", `size-board--${channel.key}`]}
+						class="buyunit__stock"
 						href="#sizes"
 						data-stock-panel={channel.key}
 						data-colour={colorway.name.en}
@@ -105,16 +105,11 @@ const channels = [
 							.join(" · ")} — ${t.productPage.viewGuide}`}
 					>
 						{sizes.map((s) => (
-							<span class="size-board__cell" data-size={s.label.en} data-state="in" aria-hidden="true">
-								<span class="size-board__prefix">{t.productPage.sizeLabel}</span>
-								<span class="size-board__num">{s.label[lang]}</span>
+							<span class="buyunit__cell" data-size={s.label.en} data-state="in" aria-hidden="true">
+								<span class="buyunit__num">{s.label[lang]}</span>
 							</span>
 						))}
-						<span class="size-board__go" aria-hidden="true">
-							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-								<path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
-							</svg>
-						</span>
+						<span class="buyunit__label" aria-hidden="true">{t.productPage.sizesShort}</span>
 					</a>
 				</div>
 			))}
@@ -182,10 +177,10 @@ const channels = [
 	if (boards.length) {
 		const labelFor = (board: HTMLElement) => {
 			const prefix = board.dataset.sizeLabel ?? "";
-			const available = Array.from(board.querySelectorAll<HTMLElement>(".size-board__cell"))
+			const available = Array.from(board.querySelectorAll<HTMLElement>(".buyunit__cell"))
 				.filter((cell) => cell.dataset.state !== "out")
 				.map((cell) => {
-					const num = cell.querySelector(".size-board__num")?.textContent?.trim() ?? "";
+					const num = cell.querySelector(".buyunit__num")?.textContent?.trim() ?? "";
 					return num ? `${prefix} ${num}`.trim() : "";
 				})
 				.filter(Boolean);
@@ -212,7 +207,7 @@ const channels = [
 					if (!Array.isArray(rows)) return;
 					boards.forEach((board) => {
 						const field = board.dataset.stockPanel === "amazon" ? "amazon_status" : "noon_status";
-						board.querySelectorAll<HTMLElement>(".size-board__cell").forEach((cell) => {
+						board.querySelectorAll<HTMLElement>(".buyunit__cell").forEach((cell) => {
 							const row = rows.find((item) => String(item.size) === cell.dataset.size);
 							if (!row) return;
 							cell.dataset.state =

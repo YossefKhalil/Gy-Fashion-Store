@@ -30,8 +30,9 @@ Supabase  variants ──trigger──► sync_jobs (queued)
   `is_stock_owner` queues one `stock` and one `price` job per active channel.
 - **Priority mirror already exists** (`channel_quantities`): decide the per-channel
   quantity *in the database*, never in the Worker. By default each channel's
-  quantity is set by hand in the admin; when `settings.auto_stock = true` the view
-  computes the mirror instead. Prices follow `settings.auto_price` the same way.
+  quantity is set by hand in the admin; `settings.stock_mode` selects `mirror` or
+  `split` to let the view compute the per-channel quantity instead. Prices follow
+  `settings.auto_price` the same way.
   The Worker reads the view.
 - **Dedupe already exists**: one live job per variant/channel/kind.
 

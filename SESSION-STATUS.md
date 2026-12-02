@@ -186,6 +186,24 @@ Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-vie
 
 ---
 
+## 7B. Size strip fused to the button + three stock modes + save animation (2026-12-02)
+
+Supersedes the `.size-board` capsule from §7-2/§7-5. The old separate pill row was rejected again ("should feel as an extended part of the platform's button"). New accepted form is **E1**.
+
+- **Fused buy unit (E1)** — `ProductDetail.astro` now renders one `.buyunit` per channel: the platform-filled button on top and a same-family **tint tray** underneath, sharing one border and `border-radius:14px` with `overflow:hidden`, so the sizes read as the button's footer, not a second control. Tray = Amazon `#fff1d6` on `#f2c983`, noon `#fffbd0` on `#e6dc72`. Cells are the numerals only (no `مقاس` prefix, no chevron); sold-out is muted + struck through, low stock is amber, and one small `المقاسات` / `Sizes` label sits at the inline end. Tapping the tray still jumps to `#sizes`; the `aria-label` summary is unchanged. Verified mobile AR/EN (335×100, tray 44px) and desktop (two 413px units, no overflow).
+- **New copy key** `productPage.sizesShort` (AR `المقاسات`, EN `Sizes`).
+- **Three stock modes** — `settings.stock_mode` replaces the `auto_stock` boolean: `manual` (default), `mirror`, `split`. `channel_quantities` and the admin both branch on it:
+  - **mirror**: `2+` full on both, `1` to priority only, `0` both zero.
+  - **split**: `floor(available/2)` each, remainder (0/1) to priority — e.g. 5 → priority 3 / other 2.
+  - `sync_enabled=false` or `panic` → both zero in every mode.
+- **Auto panel in Stock** (`.priority`, shown only when mode ≠ manual): two rows — priority platform (Amazon/noon) and distribution (mirror/split) — plus a one-line hint that changes with the mode. Priority label becomes `الأولوية للباقي` in split mode. **المزيد** holds the full three-way `يدوي / انعكاس / توزيع` segmented control with mode-specific hints.
+- **Fluid save confirmation** (`flashSaved()` + CSS): on a successful save the floating bar slides in (`translateY + scale`, 440ms, transform only so underlying content cannot bleed through), the background **wipes green** from the inline start (560ms) and a white check circle draws its tick. It holds **1.5s**, then animates out and hides. A new edit cancels the success state and restores the normal bar. Demo save shows the same animation.
+- **Schema/docs**: `supabase/schema.sql` (settings column + `channel_quantities`), `supabase/README.md` §5 and `MARKETPLACE-API.md` updated to `stock_mode`. **Not yet run on a real project.**
+- **Known follow-up (before go-live):** switching `stock_mode` does **not** currently enqueue `sync_jobs`; add a trigger (or call a small RPC) so the worker pushes the newly computed quantities when the mode changes.
+- **Verified:** build passes 13 pages; demo AR default `dir=rtl`, modes render and persist, mirror totals `نون 2/أمازون 2` for available 2, split totals `1/1`, priority label switches to `الأولوية للباقي`, save bar reaches `::before scaleX(1)` with check and hides at ~1.75s.
+
+---
+
 ## 7A. Supabase backend foundation (added 2026-12-02)
 
 - **`supabase/schema.sql`** — full initial schema: `products`, `product_images`, `variants`, `channels`, `variant_channels`, `inventory_ledger`, `channel_orders`, `sync_jobs`, `sync_runs`, `webhook_events`, `settings`, `audit_log`, `admin_users`, `subscribers`.

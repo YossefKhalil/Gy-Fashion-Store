@@ -1749,111 +1749,120 @@ html:not([data-js="true"]) .arrow {
 	border-color: #17a850;
 }
 
-.buy-block {
+/* Marketplace buy unit — the size row is fused to the button, not a separate
+   control. One object: platform fill on top, a same-family tint tray carrying
+   the sizes below. */
+.buyunit {
 	--brand: #ff9900;
-	--brand-ink: #8a5200;
-	--brand-soft: #ffe9c7;
-	--brand-wash: #fff4d9;
-	--brand-edge: #f0c98a;
+	--brand-ink: #3d2400;
+	--brand-edge: #e68a00;
+	--brand-tint: #fff1d6;
+	--brand-tint-edge: #f2c983;
+	--brand-hover: #f28c00;
+	--brand-tint-hover: #ffe7bf;
+	--state-low: #86600f;
+	--state-out: #8a2b24;
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	border: 1px solid var(--brand-edge);
+	border-radius: 14px;
+	overflow: hidden;
+	background: var(--brand);
+	box-shadow: 0 14px 30px -26px rgba(21, 20, 18, 0.7);
+	transition: box-shadow 220ms ease;
 }
-.buy-block--noon {
-	--brand: #e6d800;
-	--brand-ink: #6f6600;
-	--brand-soft: #fbf3b8;
-	--brand-wash: #fffbd7;
-	--brand-edge: #e3d873;
+.buyunit:hover {
+	box-shadow: 0 18px 34px -24px rgba(21, 20, 18, 0.55);
+}
+.buyunit--noon {
+	--brand: #feee00;
+	--brand-ink: #3a3600;
+	--brand-edge: #ddd000;
+	--brand-tint: #fffbd0;
+	--brand-tint-edge: #e6dc72;
+	--brand-hover: #f5e400;
+	--brand-tint-hover: #fff7b8;
 }
 
-/* Available sizes: a compact, tappable stock board under each buy button. */
-.size-board {
-	--ok-bg: #dcefe1;
-	--ok-fg: #1b5236;
-	--ok-edge: #aed2ba;
-	--no-bg: #f6e0db;
-	--no-fg: #8a2b24;
-	--no-edge: #e0aca3;
+.buyunit__buy {
 	display: flex;
-	align-items: stretch;
-	gap: 4px;
-	padding: 4px;
-	border: 1px solid var(--brand-edge);
-	border-radius: 999px;
-	background: var(--brand-wash);
+	align-items: center;
+	justify-content: space-between;
+	min-height: 54px;
+	padding: 0 16px;
+	background: var(--brand);
+	color: #111;
 	text-decoration: none;
-	color: var(--ink);
-	cursor: pointer;
-	transition: border-color 200ms ease, box-shadow 200ms ease, transform 200ms ease;
+	font-size: 15px;
+	font-weight: 600;
+	transition: background-color 200ms ease;
 }
-.size-board:hover,
-.size-board:focus-visible {
-	border-color: var(--brand);
-	box-shadow: 0 12px 26px -18px rgba(21, 20, 18, 0.8);
+.buyunit__buy:hover,
+.buyunit__buy:focus-visible {
+	background: var(--brand-hover);
 	outline: none;
 }
-.size-board:focus-visible {
-	outline: 2px solid var(--brand-ink);
-	outline-offset: 3px;
+.buyunit__buy:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--brand-ink);
 }
 
-.size-board__cell {
-	flex: 1 1 0;
+/* Available sizes: a tappable tray fused to the bottom of the button. */
+.buyunit__stock {
 	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 1px;
-	min-height: 40px;
-	padding: 3px 6px;
-	border-radius: 999px;
-	background: var(--ok-bg);
-	color: var(--ok-fg);
-	box-shadow: inset 0 0 0 1px var(--ok-edge);
-	transition: background-color 240ms ease, color 240ms ease, box-shadow 240ms ease;
+	align-items: stretch;
+	min-height: 44px;
+	background: var(--brand-tint);
+	border-top: 1px solid var(--brand-tint-edge);
+	text-decoration: none;
+	color: var(--brand-ink);
+	transition: background-color 200ms ease;
 }
-.size-board__cell[data-state="out"] {
-	background: var(--no-bg);
-	color: var(--no-fg);
-	box-shadow: inset 0 0 0 1px var(--no-edge);
+.buyunit__stock:hover,
+.buyunit__stock:focus-visible {
+	background: var(--brand-tint-hover);
+	outline: none;
 }
-.size-board__prefix {
-	font-family: var(--font-mono);
-	font-size: 8px;
-	line-height: 1;
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
-	opacity: 0.7;
+.buyunit__stock:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--brand-ink);
 }
-[dir="rtl"] .size-board__prefix {
-	font-family: var(--font-sans);
-	font-size: 9px;
-	letter-spacing: 0;
-}
-.size-board__num {
+
+.buyunit__cell {
+	flex: 1 1 0;
+	display: grid;
+	place-items: center;
+	min-width: 0;
 	font-family: var(--font-mono);
 	font-size: 15px;
-	line-height: 1.05;
+	font-weight: 600;
 	font-variant-numeric: tabular-nums;
+	border-inline-start: 1px solid var(--brand-tint-edge);
+	transition: color 220ms ease, opacity 220ms ease;
 }
-.size-board__cell[data-state="out"] .size-board__num {
+.buyunit__cell:first-child {
+	border-inline-start: 0;
+}
+.buyunit__cell[data-state="low"] {
+	color: var(--state-low);
+}
+.buyunit__cell[data-state="out"] {
+	color: var(--state-out);
+	opacity: 0.55;
+	font-weight: 500;
+}
+.buyunit__cell[data-state="out"] .buyunit__num {
 	text-decoration: line-through;
-	opacity: 0.65;
 }
 
-.size-board__go {
+.buyunit__label {
 	flex: none;
 	display: grid;
 	place-items: center;
-	width: 32px;
-	border-radius: 999px;
-	background: var(--brand-soft);
+	padding: 0 12px;
+	font-family: var(--font-sans);
+	font-size: 11px;
 	color: var(--brand-ink);
-}
-.size-board__go svg {
-	width: 15px;
-	height: 15px;
+	opacity: 0.6;
+	border-inline-start: 1px solid var(--brand-tint-edge);
 }
 
 #sizes {
@@ -2033,7 +2042,7 @@ html:not([data-js="true"]) .arrow {
 		flex-wrap: wrap;
 		align-items: flex-start;
 	}
-	.buy-block {
+	.buyunit {
 		flex: 1 1 260px;
 	}
 	.product__buy > .buy {

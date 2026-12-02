@@ -110,7 +110,7 @@ create table if not exists public.variants (
   colour_en text,
   colour_hex text,
   barcode text,
-  -- Per-channel listed quantities used when settings.auto_stock = false.
+  -- Per-channel listed quantities used when settings.stock_mode = 'manual'.
   noon_qty integer check (noon_qty >= 0),
   amazon_qty integer check (amazon_qty >= 0),
   -- Per-channel price overrides used when settings.auto_price = false.
@@ -271,8 +271,11 @@ create table if not exists public.settings (
   priority_channel public.channel_code not null default 'amazon',
   sync_enabled boolean not null default true,
   panic boolean not null default false,
-  -- false = set each channel's quantity by hand (default).
-  auto_stock boolean not null default false,
+  -- manual = set each channel's quantity by hand (default).
+  -- mirror = full quantity on both, last unit to the priority channel.
+  -- split  = divide available units evenly, remainder to the priority channel.
+  stock_mode text not null default 'manual'
+    check (stock_mode in ('manual', 'mirror', 'split')),
   -- true = one price fills both channels (default).
   auto_price boolean not null default true,
   updated_at timestamptz not null default now()
@@ -348,22 +351,28 @@ select
   s.priority_channel,
   case
     when not s.sync_enabled or s.panic then 0
-    when s.auto_stock then
+    when s.stock_mode = 'mirror' then
       case
         when v.available >= 2 then v.available
         when v.available = 1 and s.priority_channel = 'noon' then 1
         else 0
       end
+    when s.stock_mode = 'split' then
+      (v.available / 2)
+        + case when v.available % 2 = 1 and s.priority_channel = 'noon' then 1 else 0 end
     else coalesce(v.noon_qty, 0)
   end as noon_qty,
   case
     when not s.sync_enabled or s.panic then 0
-    when s.auto_stock then
+    when s.stock_mode = 'mirror' then
       case
         when v.available >= 2 then v.available
         when v.available = 1 and s.priority_channel = 'amazon' then 1
         else 0
       end
+    when s.stock_mode = 'split' then
+      (v.available / 2)
+        + case when v.available % 2 = 1 and s.priority_channel = 'amazon' then 1 else 0 end
     else coalesce(v.amazon_qty, 0)
   end as amazon_qty
 from public.variants v

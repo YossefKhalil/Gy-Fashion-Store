@@ -52,8 +52,15 @@ import "../../styles/admin.css";
 					},
 					stock: {
 						leadManual: "عدّل كمية كل منصة مباشرة. الوضع اليدوي هو الافتراضي — التلقائي في «المزيد».",
-						leadAuto: "الكمية تُوزَّع تلقائيًا حسب الأولوية: قطعة واحدة للأولوية، واثنتان أو أكثر للقناتين.",
+						leadMirror: "الكمية تُحسب من المخزون: القطعة الواحدة للأولوية، واثنتان أو أكثر تظهر كاملة على القناتين.",
+						leadSplit: "المتاح يُقسَم بالتساوي بين القناتين، والباقي (إن وُجد) يذهب للأولوية.",
 						priority: "الأولوية عند قطعة واحدة",
+						prioritySplit: "الأولوية للباقي",
+						mode: "طريقة التوزيع",
+						mirror: "انعكاس",
+						split: "توزيع",
+						mirrorHint: "الكمية الكاملة تظهر على القناتين، والقطعة الأخيرة وحدها تذهب للأولوية.",
+						splitHint: "نصف الكمية لكل قناة، والباقي يذهب للأولوية.",
 						follows: (g: string) => `يتبع مخزون ${g}`,
 						empty: "لا توجد منتجات بعد. شغّل supabase/seed.sql.",
 					},
@@ -74,10 +81,12 @@ import "../../styles/admin.css";
 					more: {
 						lead: "إعدادات المخزون والسعر، وإدارة باقي البيانات من نون وأمازون.",
 						stockMode: "طريقة المخزون",
-						manual: "يدوي لكل منصة",
-						auto: "تلقائي حسب الأولوية",
+						manual: "يدوي",
+						mirror: "انعكاس",
+						split: "توزيع",
 						manualHint: "أنت تحدد كمية نون وأمازون لكل مقاس. تأكد أن مجموعهما لا يتجاوز مخزونك.",
-						autoHint: "الكمية تُحسب من المخزون: ١ للأولوية، ٢+ للقناتين.",
+						mirrorHint: "الكمية الكاملة تظهر على القناتين، والقطعة الأخيرة وحدها تذهب للأولوية.",
+						splitHint: "نصف الكمية لكل قناة، والباقي يذهب للأولوية.",
 						onePrice: "سعر واحد للقناتين",
 						onePriceOn: "نفس السعر يُرسل لنون وأمازون.",
 						onePriceOff: "سعر مستقل لكل منصة.",
@@ -121,8 +130,15 @@ import "../../styles/admin.css";
 					},
 					stock: {
 						leadManual: "Set each platform's quantity directly. Manual is the default — auto is in More.",
-						leadAuto: "Quantity is mirrored by priority: 1 goes to the priority channel, 2+ to both.",
+						leadMirror: "Computed from stock: one unit goes to the priority channel, 2+ show in full on both.",
+						leadSplit: "Available units are split evenly across both channels, and any remainder goes to the priority channel.",
 						priority: "Priority when only 1 is left",
+						prioritySplit: "Priority gets the remainder",
+						mode: "Distribution",
+						mirror: "Mirror",
+						split: "Split",
+						mirrorHint: "The full quantity shows on both channels; only the last unit goes to the priority one.",
+						splitHint: "Half to each channel, with the remainder going to the priority one.",
 						follows: (g: string) => `uses stock ${g}`,
 						empty: "No products yet. Run supabase/seed.sql.",
 					},
@@ -143,10 +159,12 @@ import "../../styles/admin.css";
 					more: {
 						lead: "Stock and price settings; everything else is managed on noon and Amazon.",
 						stockMode: "Stock mode",
-						manual: "Manual per platform",
-						auto: "Auto by priority",
+						manual: "Manual",
+						mirror: "Mirror",
+						split: "Split",
 						manualHint: "You set noon and Amazon for each size. Keep their sum within your stock.",
-						autoHint: "Computed from stock: 1 to the priority channel, 2+ to both.",
+						mirrorHint: "The full quantity shows on both channels; only the last unit goes to the priority one.",
+						splitHint: "Half to each channel, with the remainder going to the priority one.",
 						onePrice: "One price for both",
 						onePriceOn: "The same price goes to noon and Amazon.",
 						onePriceOff: "A separate price for each platform.",
@@ -203,11 +221,12 @@ import "../../styles/admin.css";
 				_base: Record<string, number | null>;
 			};
 			type Image = { product_id: string; url: string; is_primary: boolean };
+			type StockMode = "manual" | "mirror" | "split";
 			type Settings = {
 				priority_channel: "noon" | "amazon";
 				sync_enabled: boolean;
 				panic: boolean;
-				auto_stock: boolean;
+				stock_mode: StockMode;
 				auto_price: boolean;
 			};
 			type View = "stock" | "prices" | "more";
@@ -240,6 +259,7 @@ import "../../styles/admin.css";
 
 			let supa: SupabaseClient | null = null;
 			const c = () => COPY[state.lang];
+			let savedTimer: ReturnType<typeof setTimeout> | null = null;
 
 			/* ---------- helpers ---------- */
 			const esc = (s: unknown) =>
@@ -253,6 +273,18 @@ import "../../styles/admin.css";
 				if (available === 1) return s.priority_channel === "noon" ? { noon: 1, amazon: 0 } : { noon: 0, amazon: 1 };
 				return { noon: 0, amazon: 0 };
 			};
+			const splitOf = (available: number, s: Settings | null) => {
+				if (!s || !s.sync_enabled || s.panic) return { noon: 0, amazon: 0 };
+				const base = Math.floor(available / 2);
+				const rem = available - base * 2;
+				return s.priority_channel === "noon"
+					? { noon: base + rem, amazon: base }
+					: { noon: base, amazon: base + rem };
+			};
+			const stockMode = (): StockMode => state.settings?.stock_mode ?? "manual";
+			const isAuto = () => stockMode() !== "manual";
+			const autoQty = (available: number, s: Settings | null) =>
+				stockMode() === "split" ? splitOf(available, s) : mirrorOf(available, s);
 			const imageOf = (pid: string) => {
 				const list = state.images.filter((i) => i.product_id === pid);
 				return (list.find((i) => i.is_primary) ?? list[0])?.url ?? "";
@@ -261,13 +293,12 @@ import "../../styles/admin.css";
 				state.variants
 					.filter((v) => v.product_id === pid)
 					.sort((a, b) => Number(a.size) - Number(b.size) || a.sku.localeCompare(b.sku));
-			const autoStock = () => Boolean(state.settings?.auto_stock);
 			const autoPrice = () => Boolean(state.settings?.auto_price ?? true);
-			const noonQty = (v: Variant) => (autoStock() ? mirrorOf(v.available, state.settings).noon : (v.noon_qty ?? 0));
-			const amazonQty = (v: Variant) => (autoStock() ? mirrorOf(v.available, state.settings).amazon : (v.amazon_qty ?? 0));
+			const noonQty = (v: Variant) => (isAuto() ? autoQty(v.available, state.settings).noon : (v.noon_qty ?? 0));
+			const amazonQty = (v: Variant) => (isAuto() ? autoQty(v.available, state.settings).amazon : (v.amazon_qty ?? 0));
 			const groupTotals = (pid: string) => {
 				const owners = state.variants.filter((v) => v.product_id === pid && v.is_stock_owner);
-				if (autoStock()) return { auto: true, stock: owners.reduce((s, v) => s + v.stock, 0), noon: 0, amazon: 0 };
+				if (isAuto()) return { auto: true, stock: owners.reduce((s, v) => s + v.stock, 0), noon: 0, amazon: 0 };
 				return {
 					auto: false,
 					stock: 0,
@@ -352,7 +383,7 @@ import "../../styles/admin.css";
 						});
 					});
 				});
-				state.settings = { priority_channel: "amazon", sync_enabled: true, panic: false, auto_stock: false, auto_price: true };
+				state.settings = { priority_channel: "amazon", sync_enabled: true, panic: false, stock_mode: "manual", auto_price: true };
 				state.pendingStock = {};
 				state.pendingPrice = {};
 			}
@@ -376,7 +407,7 @@ import "../../styles/admin.css";
 						supa.from("product_images").select("product_id,url,is_primary").order("position"),
 						supa
 							.from("settings")
-							.select("priority_channel,sync_enabled,panic,auto_stock,auto_price")
+							.select("priority_channel,sync_enabled,panic,stock_mode,auto_price")
 							.eq("singleton", true)
 							.maybeSingle(),
 					]);
@@ -433,13 +464,13 @@ import "../../styles/admin.css";
 								priority_channel: (setts.data as Record<string, unknown>).priority_channel as "noon" | "amazon",
 								sync_enabled: Boolean((setts.data as Record<string, unknown>).sync_enabled),
 								panic: Boolean((setts.data as Record<string, unknown>).panic),
-								auto_stock: Boolean((setts.data as Record<string, unknown>).auto_stock),
+								stock_mode: ((setts.data as Record<string, unknown>).stock_mode as StockMode) ?? "manual",
 								auto_price:
 									(setts.data as Record<string, unknown>).auto_price === undefined
 										? true
 										: Boolean((setts.data as Record<string, unknown>).auto_price),
 							}
-						: { priority_channel: "amazon", sync_enabled: true, panic: false, auto_stock: false, auto_price: true };
+						: { priority_channel: "amazon", sync_enabled: true, panic: false, stock_mode: "manual", auto_price: true };
 					state.pendingStock = {};
 					state.pendingPrice = {};
 					state.ready = true;
@@ -497,6 +528,13 @@ import "../../styles/admin.css";
 				const bar = document.getElementById("savebar");
 				if (!bar) return;
 				const count = pendingCount();
+				if (count > 0 && savedTimer) {
+					clearTimeout(savedTimer);
+					savedTimer = null;
+					bar.classList.remove("savebar--done", "is-in", "is-out");
+					const act = bar.querySelector<HTMLElement>(".savebar__actions");
+					if (act) act.style.display = "";
+				}
 				bar.hidden = count === 0;
 				const txt = bar.querySelector<HTMLElement>(".savebar__text");
 				const s = c();
@@ -511,6 +549,34 @@ import "../../styles/admin.css";
 					discard.disabled = state.saving;
 					discard.textContent = s.save.discard;
 				}
+			}
+
+			function flashSaved() {
+				const bar = document.getElementById("savebar");
+				if (!bar) return;
+				if (savedTimer) clearTimeout(savedTimer);
+				const txt = bar.querySelector<HTMLElement>(".savebar__text");
+				const actions = bar.querySelector<HTMLElement>(".savebar__actions");
+				if (txt)
+					txt.innerHTML = `<span class="savebar__check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7" /></svg></span><span>${esc(c().save.done)}</span>`;
+				if (actions) actions.style.display = "none";
+				bar.hidden = false;
+				bar.classList.remove("is-out");
+				bar.classList.add("savebar--done");
+				bar.setAttribute("role", "status");
+				bar.setAttribute("aria-live", "polite");
+				void bar.offsetWidth;
+				bar.classList.add("is-in");
+				savedTimer = setTimeout(() => {
+					bar.classList.remove("is-in");
+					bar.classList.add("is-out");
+					savedTimer = setTimeout(() => {
+						bar.hidden = true;
+						bar.classList.remove("savebar--done", "is-out");
+						if (txt) txt.innerHTML = "";
+						if (actions) actions.style.display = "";
+					}, 320);
+				}, 1500);
 			}
 
 			function discardChanges() {
@@ -529,10 +595,12 @@ import "../../styles/admin.css";
 				if (!pendingCount() || state.saving) return;
 				if (state.demo || !supa) {
 					commitLocal();
+					flashSaved();
 					return;
 				}
 				state.saving = true;
 				updateSaveBar();
+				let ok = true;
 				try {
 					for (const [id, patch] of Object.entries(state.pendingStock)) {
 						const v = state.variants.find((x) => x.id === id);
@@ -553,12 +621,13 @@ import "../../styles/admin.css";
 						if (error) throw error;
 					}
 					commitLocal();
-					state.notice = c().save.done;
 				} catch (e) {
+					ok = false;
 					state.error = `${c().errorPrefix}${e instanceof Error ? e.message : String(e)}`;
 				}
 				state.saving = false;
 				render();
+				if (ok) flashSaved();
 			}
 
 			function commitLocal() {
@@ -588,9 +657,10 @@ import "../../styles/admin.css";
 				if (error) state.error = `${c().errorPrefix}${error.message}`;
 			}
 
-			async function setAutoStock(on: boolean) {
-				if (!state.settings || state.settings.auto_stock === on) return;
-				if (!on && !state.demo && supa) {
+			async function setStockMode(mode: StockMode) {
+				if (!state.settings || stockMode() === mode) return;
+				const leavingAuto = isAuto() && mode === "manual";
+				if (leavingAuto && !state.demo && supa) {
 					const { data } = await supa.from("channel_quantities").select("variant_id,noon_qty,amazon_qty");
 					const rows = (data ?? []) as Array<{ variant_id: string; noon_qty: number; amazon_qty: number }>;
 					for (const row of rows) {
@@ -608,9 +678,9 @@ import "../../styles/admin.css";
 							v._base.amazon_qty = row.amazon_qty;
 						}
 					});
-				} else if (!on && state.demo) {
+				} else if (leavingAuto && state.demo) {
 					state.variants.forEach((v) => {
-						const m = mirrorOf(v.available, state.settings);
+						const m = autoQty(v.available, state.settings);
 						if (v.is_stock_owner) {
 							v.noon_qty = m.noon;
 							v.amazon_qty = m.amazon;
@@ -619,7 +689,7 @@ import "../../styles/admin.css";
 						}
 					});
 				}
-				await saveSettings({ auto_stock: on });
+				await saveSettings({ stock_mode: mode });
 			}
 
 			async function setAutoPrice(on: boolean) {
@@ -783,15 +853,26 @@ import "../../styles/admin.css";
 					</nav>`;
 			}
 
-			function prioritySwitch() {
+			function autoPanel() {
 				const s = c();
 				const p = state.settings?.priority_channel;
+				const mode = stockMode();
 				return `<div class="priority">
-					<span class="priority__label">${esc(s.stock.priority)}</span>
-					<div class="seg seg--sm" role="group">
-						<button class="seg__opt" data-act="priority" data-ch="amazon" aria-pressed="${p === "amazon"}">${esc(s.common.amazon)}</button>
-						<button class="seg__opt" data-act="priority" data-ch="noon" aria-pressed="${p === "noon"}">${esc(s.common.noon)}</button>
+					<div class="priority__row">
+						<span class="priority__label">${esc(mode === "split" ? s.stock.prioritySplit : s.stock.priority)}</span>
+						<div class="seg seg--sm" role="group">
+							<button class="seg__opt" data-act="priority" data-ch="amazon" aria-pressed="${p === "amazon"}">${esc(s.common.amazon)}</button>
+							<button class="seg__opt" data-act="priority" data-ch="noon" aria-pressed="${p === "noon"}">${esc(s.common.noon)}</button>
+						</div>
 					</div>
+					<div class="priority__row">
+						<span class="priority__label">${esc(s.stock.mode)}</span>
+						<div class="seg seg--sm" role="group">
+							<button class="seg__opt" data-act="stock-mode" data-mode="mirror" aria-pressed="${mode === "mirror"}">${esc(s.stock.mirror)}</button>
+							<button class="seg__opt" data-act="stock-mode" data-mode="split" aria-pressed="${mode === "split"}">${esc(s.stock.split)}</button>
+						</div>
+					</div>
+					<p class="priority__hint">${esc(mode === "split" ? s.stock.splitHint : s.stock.mirrorHint)}</p>
 				</div>`;
 			}
 
@@ -800,9 +881,9 @@ import "../../styles/admin.css";
 				const s = c();
 				if (!state.products.length)
 					return `<p class="adm__lead">${esc(s.stock.empty)}</p>`;
-				const lead = autoStock() ? s.stock.leadAuto : s.stock.leadManual;
+				const lead = stockMode() === "split" ? s.stock.leadSplit : stockMode() === "mirror" ? s.stock.leadMirror : s.stock.leadManual;
 				return `<p class="adm__lead">${esc(lead)}</p>
-					${autoStock() ? prioritySwitch() : ""}
+					${isAuto() ? autoPanel() : ""}
 					${state.products.map(stockGroup).join("")}`;
 			}
 
@@ -830,8 +911,8 @@ import "../../styles/admin.css";
 						<p class="srow__shared">${esc(s.stock.follows(v.stock_group ?? "—"))}</p>
 					</div>`;
 				}
-				if (autoStock()) {
-					const m = mirrorOf(v.available, state.settings);
+				if (isAuto()) {
+					const m = autoQty(v.available, state.settings);
 					return `<div class="srow">
 						<span class="srow__size">${esc(v.size)}</span>
 						<div class="srow__body">
@@ -916,10 +997,11 @@ import "../../styles/admin.css";
 							? `<div class="card">
 						<div class="card__head"><h2 class="card__title">${esc(s.more.stockMode)}</h2></div>
 						<div class="seg seg--wide" role="group">
-							<button class="seg__opt" data-act="auto-stock" data-on="0" aria-pressed="${!st.auto_stock}">${esc(s.more.manual)}</button>
-							<button class="seg__opt" data-act="auto-stock" data-on="1" aria-pressed="${st.auto_stock}">${esc(s.more.auto)}</button>
+							<button class="seg__opt" data-act="stock-mode" data-mode="manual" aria-pressed="${st.stock_mode === "manual"}">${esc(s.more.manual)}</button>
+							<button class="seg__opt" data-act="stock-mode" data-mode="mirror" aria-pressed="${st.stock_mode === "mirror"}">${esc(s.more.mirror)}</button>
+							<button class="seg__opt" data-act="stock-mode" data-mode="split" aria-pressed="${st.stock_mode === "split"}">${esc(s.more.split)}</button>
 						</div>
-						<p class="card__note">${esc(st.auto_stock ? s.more.autoHint : s.more.manualHint)}</p>
+						<p class="card__note">${esc(st.stock_mode === "split" ? s.more.splitHint : st.stock_mode === "mirror" ? s.more.mirrorHint : s.more.manualHint)}</p>
 					</div>
 					<div class="card">
 						<div class="switch">
@@ -994,8 +1076,9 @@ import "../../styles/admin.css";
 					discardChanges();
 					return;
 				}
-				if (act === "auto-stock") {
-					void setAutoStock(el.dataset.on === "1");
+				if (act === "stock-mode") {
+					const mode = el.dataset.mode as StockMode | undefined;
+					if (mode) void setStockMode(mode);
 					return;
 				}
 				if (act === "auto-price") {

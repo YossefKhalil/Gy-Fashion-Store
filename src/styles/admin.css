@@ -366,6 +366,78 @@ body {
 	color: #fff;
 	border-radius: 14px;
 	box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.55);
+	overflow: hidden;
+	isolation: isolate;
+	will-change: transform, opacity;
+}
+.savebar::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	background: linear-gradient(105deg, #1f6b45, #174f36);
+	transform: scaleX(0);
+	transform-origin: left center;
+	transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[dir="rtl"] .savebar::before {
+	transform-origin: right center;
+}
+.savebar--done::before {
+	transform: scaleX(1);
+}
+.savebar > * {
+	position: relative;
+	z-index: 1;
+}
+.savebar.is-in {
+	animation: savebar-in 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.savebar.is-out {
+	animation: savebar-out 300ms cubic-bezier(0.4, 0, 1, 1) both;
+	pointer-events: none;
+}
+.savebar__check {
+	display: inline-grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	margin-inline-end: 9px;
+	border-radius: 999px;
+	background: #fff;
+	color: #174f36;
+	vertical-align: -5px;
+}
+.savebar__check svg {
+	width: 13px;
+	height: 13px;
+	stroke-dasharray: 24;
+	stroke-dashoffset: 24;
+	animation: check-draw 420ms 120ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.savebar--done .savebar__text {
+	display: flex;
+	align-items: center;
+	font-weight: 600;
+}
+@keyframes savebar-in {
+	from {
+		transform: translateY(16px) scale(0.96);
+	}
+	to {
+		transform: none;
+	}
+}
+@keyframes savebar-out {
+	to {
+		opacity: 0;
+		transform: translateY(10px) scale(0.97);
+	}
+}
+@keyframes check-draw {
+	to {
+		stroke-dashoffset: 0;
+	}
 }
 .savebar[hidden] {
 	display: none;
@@ -656,11 +728,8 @@ body {
 	font-size: 13px;
 }
 .priority {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
+	display: grid;
 	gap: 10px;
-	flex-wrap: wrap;
 	background: var(--adm-panel);
 	border: 1px solid var(--adm-line);
 	border-radius: 12px;
@@ -668,8 +737,23 @@ body {
 	margin-bottom: 12px;
 	box-shadow: var(--adm-shadow);
 }
+.priority__row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
 .priority__label {
 	font-size: 13px;
+	color: var(--adm-muted);
+}
+.priority__hint {
+	margin: 0;
+	padding-top: 8px;
+	border-top: 1px solid var(--adm-line);
+	font-size: 12px;
+	line-height: 1.6;
 	color: var(--adm-muted);
 }
 .seg__opt {
