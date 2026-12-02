@@ -24,8 +24,8 @@ noon/Amazon listings.
 - 13 static pages, mobile-first, reduced-motion support, no-JS hero fallback
 - Admin at `/admin` is currently a **professional “coming soon” placeholder** —
   the stock/price PIM and the marketplace sync are deferred (tracked in the repo issues)
-- Live-ish stock + price **read from noon** (read-only) by a scheduled GitHub
-  Action that publishes a public JSON the page fetches — see
+- Live-ish stock + price **read from noon and Amazon** (read-only) by a scheduled
+  GitHub Action that publishes a public JSON the page fetches — see
   [`LIVE-STOCK.md`](./LIVE-STOCK.md)
 - Cloudflare Worker scaffold for the noon/Amazon sync (`worker/`)
 - Supabase schema for products, variants, shared stock pools, channel mappings,
@@ -115,14 +115,14 @@ the initial catalogue. Existing listings are mapped by `external_sku` /
 
 ## Next milestones
 
-1. Add the noon read secrets in GitHub (`NOON_CREDENTIALS_JSON`,
-   `NOON_WAREHOUSE_CODE`) and run the **live-stock** Action once — the first run
-   prints the raw response so the stock mapping can be confirmed. See
-   [`LIVE-STOCK.md`](./LIVE-STOCK.md).
+1. Add the read secrets in GitHub (`NOON_CREDENTIALS_JSON`,
+   `NOON_WAREHOUSE_CODE`, `APIFY_TOKEN`) and run the **live-stock** Action once —
+   the first run prints the raw response so the stock mapping can be confirmed.
+   See [`LIVE-STOCK.md`](./LIVE-STOCK.md).
 2. Replace the placeholder WhatsApp number with the real business number (set
    `PUBLIC_WHATSAPP_NUMBER` in `.env` and in Cloudflare Pages).
-3. Decide Amazon: keep the buy button as a link (manual), or start the Developer
-   Profile approval for SP-API (see the tracking issue / `LIVE-STOCK.md`).
+3. Amazon is read via Apify (`APIFY_TOKEN`); upgrade to the official SP-API later
+   if a Developer Profile is approved (no site or JSON-shape change needed).
 4. Order notifications: admin feed + WhatsApp contact; optional WhatsApp Cloud API.
 5. When/if the write path returns: restore the admin PIM and the Worker sync (see
    the tracking issue); the Supabase schema + Worker stay in the repo.

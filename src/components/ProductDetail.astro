@@ -196,7 +196,7 @@ const channels = [
 		boards.forEach(labelFor);
 
 		// Live stock + price come from a public JSON produced by a scheduled
-		// GitHub Action (scripts/noon-live-stock.mjs) and published to the
+		// GitHub Action (scripts/live-stock.mjs) and published to the
 		// `data` branch. No secret reaches the browser; the JSON carries only
 		// public price/availability. If it is missing, catalogue defaults stay.
 		const colourId = boards[0].dataset.colourId ?? "";

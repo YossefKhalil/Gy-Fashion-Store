@@ -30,11 +30,12 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Fetch noon stock + price
+      - name: Fetch live stock + price (noon + Amazon)
         env:
           NOON_CREDENTIALS_JSON: ${{ secrets.NOON_CREDENTIALS_JSON }}
           NOON_WAREHOUSE_CODE: ${{ secrets.NOON_WAREHOUSE_CODE }}
-        run: node scripts/noon-live-stock.mjs
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: node scripts/live-stock.mjs
 
       - name: Publish to data branch
         run: |
