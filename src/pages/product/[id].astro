@@ -1,7 +1,7 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import ProductDetail from "../../components/ProductDetail.astro";
-import { colorways, getCopy, product, formatPrice, type Colorway } from "../../data/catalog";
+import { colorways, getCopy, formatPrice, type Colorway } from "../../data/catalog";
 
 export function getStaticPaths() {
 	return colorways.map((colorway) => ({
@@ -17,7 +17,7 @@ interface Props {
 const { colorway } = Astro.props as Props;
 const lang = "ar";
 const t = getCopy(lang);
-const title = `${product.line[lang]} — ${colorway.name[lang]} | GY Fashion`;
+const title = "GY Fashion";
 const description = `${colorway.alt[lang]} — ${formatPrice(colorway.price, lang)}. ${t.productPage.description}`;
 const image = new URL(colorway.image, Astro.site ?? "https://gyfashion.pages.dev").toString();
 ---

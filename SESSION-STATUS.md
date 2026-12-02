@@ -1,6 +1,6 @@
 # GY Fashion — Session Status Snapshot
 
-_Last updated: 2026-12-02 ~12:25 (frontend polish pass: brand buttons, size stock viewer, desktop drawer, shadow, copy icon, open-source footer; docs + schema updated). Purpose: safe compaction. This file is the authoritative handoff for the current build session._
+_Last updated: 2026-12-02 ~14:00 (second polish pass: favicon + site name, noon/Amazon/WhatsApp brand marks, README/NOTICE/LICENCE, desktop hero scale, "Available sizes" redesigned as a compact size-run). Purpose: safe compaction. This file is the authoritative handoff for the current build session._
 
 ---
 
@@ -138,6 +138,17 @@ Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-vie
 - The earlier “no movement” was a test-harness artifact: background-tab rAF throttling stalls CSS smooth scrolling. With the tab focused, clicks work. No code change needed.
 - `npm run build` passes 12 pages after cleanup and the opaque product-bar edit.
 
+### 7-2. Polish pass (2026-12-02, uncommitted before this note → committed as part of this push)
+
+- **Favicon + site name:** `public/favicon.png` (1000×1000 GY monogram, copied from `C:\Users\Admin\Desktop\Gy Fashion.png`); `BaseLayout.astro` now points `icon` + `apple-touch-icon` at `/favicon.png` (was `/favicon.svg` + `/logo.png`). Every `<title>` is now exactly **“GY Fashion”** (`catalog.ts` meta titles + both product `[id].astro` routes no longer append the product/colour name).
+- **Brand marks — `src/components/BrandIcon.astro`:** `amazon` = Font Awesome Free 6.5.2 “amazon-a”/wordmark (CC BY 4.0); `whatsapp` = Font Awesome WhatsApp glyph (CC BY 4.0); `noon` = the noon mark **without the yellow square** (paths only, from `C:\Users\Admin\Desktop\noon-com-seeklogo.svg`), 26×26 black on the noon-yellow button.
+- **More-info drawer:** each drawer link (Amazon / noon / WhatsApp) now leads with its `BrandIcon` (`.drawer__link-label` + `.drawer__link-icon`, 16px, ink at 70%).
+- **Subscribe:** the small `eyebrow` (“10% off” kicker) was **removed** from the form markup.
+- **Available sizes — fully redesigned (non-interactive):** the old `<details>` fold + chip buttons + status line were replaced by a **`size-run`**: one bordered row under each buy button, one equal-width cell per size, hairline separators, dashed top seam + coloured notch. Sold-out sizes render struck-through/dimmed; low stock gets a dot. No clicks, no fluff text. Script reduced to `updateLabel()` which only sets an `aria-label` of the available sizes (plus the same optional `public_channel_stock` fetch). Verified at 1296 (482px run, 43px tall) and 390.
+- **Desktop hero “more HERO”:** at `min-width:1024`, `.object__frame` is `width: min(44vw, 620px)` (was 34vw/520) with `translateY(-2vh)` and `.object__img { max-height: 68svh }`. Verified at 1440: frame 620×612, jacket fills the left field, title right.
+- **Licence/branding (MIT code, reserved brand):** added `LICENSE` (MIT, name “GY Fashion”) + `NOTICE.md` (code MIT; GY name/logo/favicon/product photos/jacket designs/copy all rights reserved; Amazon–noon–WhatsApp marks belong to their owners); `README.md` gained a “License” section; `package.json` `license` → `MIT`.
+- **Cloudflare:** added `.node-version` = `22.23.4` to pin the Pages build Node (matches `engines`). `public/_qa.html` QA harness deleted again — must never be committed.
+
 ---
 
 ## 7A. Supabase backend foundation (added 2026-12-02)
@@ -169,12 +180,14 @@ Full step-by-step guide in **`API-SETUP.md`**. **No credentials yet**, so the sy
 
 ## 9. Immediate next work (in order)
 
-1. **Create the Supabase project** (blocked on user): run `supabase/schema.sql` + `supabase/seed.sql`, create the admin user, insert `admin_users`, put the real URL + anon key in `.env`.
-2. **Replace** placeholder WhatsApp number `201000000000` with the real business number (blocked on user).
-3. Build the single-account admin/PIM UI at `/admin` (Auth + TOTP, dashboard, products, variants/stock, channel mappings, sync status, subscribers, settings/panic).
-4. Cloudflare Worker sync engine (blocked on noon/Amazon API credentials; steps in `API-SETUP.md`).
-5. Deploy to Cloudflare Pages once the WhatsApp number and Supabase env are real.
-6. Optional remaining polish: swipe-hint only-on-first-visit; pointer parallax (±8px, ±4deg) on fine pointers; bottom-right ruler icon; verify `back.out` overshoot at desktop.
+1. **Cloudflare Pages build error (open, needs the exact message).** The user hits an error deploying to Cloudflare. Repo side is now ready: `.node-version` `22.23.4`, build `npm run build`, output `dist/`, no oversized files. **Ask the user to paste the exact Cloudflare error** (build log tail, or the dashboard message). Likely causes to check first: Node version mismatch, wrong build command / output directory for the Pages project, or a `_redirects`/`_headers` mismatch. Not yet reproduced locally (local build passes 12 pages).
+2. **Amazon API is where the user is stuck** (see §8). No credentials yet. Reference they shared: `https://sellercentral.amazon.eg/help/hub/reference/GD76M4FUWL4NEU32` (login-walled; topic not confirmed). Decide with the user: (a) do the Developer Central private-app self-authorisation now (Professional account + AWS IAM with card on file), or (b) **launch first** with the site live and marketplace links only, and add sync later. The site does not need the API to launch.
+3. **Create the Supabase project** (blocked on user): run `supabase/schema.sql` + `supabase/seed.sql`, create the admin user, insert `admin_users`, put the real URL + anon key in `.env`.
+4. **Replace** placeholder WhatsApp number `201000000000` with the real business number (blocked on user).
+5. Build the single-account admin/PIM UI at `/admin` (Auth + TOTP, dashboard, products, variants/stock, channel mappings, sync status, subscribers, settings/panic).
+6. Cloudflare Worker sync engine (blocked on noon/Amazon API credentials; steps in `API-SETUP.md`).
+7. Deploy to Cloudflare Pages once the WhatsApp number and Supabase env are real.
+8. Optional remaining polish: swipe-hint only-on-first-visit; pointer parallax (±8px, ±4deg) on fine pointers; bottom-right ruler icon; verify `back.out` overshoot at desktop.
 
 ---
 

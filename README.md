@@ -100,6 +100,16 @@ the initial catalogue. Existing listings are mapped by `external_sku` /
 4. Order notifications: admin feed + WhatsApp contact; optional WhatsApp Cloud API
 5. Mirror watchdog, panic button and reconciliation
 
+## License
+
+The **source code** is [MIT licensed](./LICENSE).
+
+The **brand assets are not**. The GY Fashion name, monogram/logo, product
+photography, jacket designs, colourways, and copy remain © GY Fashion, all
+rights reserved. See [`NOTICE.md`](./NOTICE.md). Amazon, noon, and WhatsApp
+marks belong to their respective owners and are used only to link to GY
+Fashion's own listings and contact channel.
+
 ## Notes on cost
 
 The stack is intended to stay at **$0**:

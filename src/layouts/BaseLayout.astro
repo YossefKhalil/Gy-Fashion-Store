@@ -23,13 +23,13 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? "https://gyfashion.p
 		<meta name="generator" content={Astro.generator} />
 		<title>{title}</title>
 		<meta name="description" content={description} />
-		<meta name="theme-color" content="#8f4a2f" />
+		<meta name="theme-color" content="#6f2b2d" />
 
 		<link rel="canonical" href={canonical} />
 		<link rel="alternate" hreflang={lang === "ar" ? "en" : "ar"} href={altHref} />
 		<link rel="alternate" hreflang={lang} href={Astro.url.pathname} />
-		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-		<link rel="apple-touch-icon" href="/logo.png" />
+		<link rel="icon" href="/favicon.png" type="image/png" />
+		<link rel="apple-touch-icon" href="/favicon.png" />
 
 		<meta property="og:type" content="website" />
 		<meta property="og:site_name" content={site.name} />

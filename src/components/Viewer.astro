@@ -9,6 +9,7 @@ import {
 	formatPrice,
 	type Lang,
 } from "../data/catalog";
+import BrandIcon from "./BrandIcon.astro";
 
 interface Props {
 	lang: Lang;
@@ -18,7 +19,8 @@ const { lang } = Astro.props;
 const t = getCopy(lang);
 const priceLabel = formatPrice(product.price, lang);
 const waHref = whatsappHref(lang);
-const first = colorways[0];
+const defaultIndex = colorways.findIndex((c) => c.id === "red");
+const first = colorways[defaultIndex];
 
 ---
 
@@ -26,7 +28,7 @@ const first = colorways[0];
 	document.documentElement.dataset.js = "true";
 </script>
 
-<div class="viewer" data-viewer style={`--bg:${first.bg};`}>
+<div class="viewer" data-viewer data-default={defaultIndex} style={`--bg:${first.bg};`}>
 	<div class="viewer__panel" data-panel aria-hidden="true">
 		<div class="viewer__field"></div>
 		<div class="viewer__grain"></div>
@@ -38,8 +40,8 @@ const first = colorways[0];
 		</a>
 		<nav class="bar__nav" aria-label={lang === "ar" ? "التنقل" : "Navigation"}>
 			<a href="#shop">{t.nav.piece}</a>
-			<a href="#shop">{t.nav.archive}</a>
-			<a href="#sizes">{t.nav.sizes}</a>
+			<a href="#sizes">{t.nav.archive}</a>
+			<a href="#subscribe">{t.nav.sizes}</a>
 			<a href="#footer">{t.nav.stockists}</a>
 		</nav>
 		<a class="lang" href={t.langHref} hreflang={lang === "ar" ? "en" : "ar"}>{t.langLabel}</a>
@@ -72,11 +74,11 @@ const first = colorways[0];
 		<div class="stage__object" data-stage role="group" aria-label={t.stageAria}>
 			{colorways.map((c, i) => (
 				<figure
-					class:list={["object", i === 0 && "is-active"]}
+					class:list={["object", i === defaultIndex && "is-active"]}
 					data-object
 					data-index={i}
 					data-id={c.id}
-					aria-hidden={i === 0 ? "false" : "true"}
+					aria-hidden={i === defaultIndex ? "false" : "true"}
 					style={`--chip:${c.chip};`}
 				>
 					<div class="object__frame">
@@ -86,7 +88,7 @@ const first = colorways[0];
 							alt={c.alt[lang]}
 							width={imageDims[c.id]?.[0]}
 							height={imageDims[c.id]?.[1]}
-							loading={i === 0 ? "eager" : "lazy"}
+							loading={i === defaultIndex ? "eager" : "lazy"}
 							decoding="async"
 						/>
 						<span class="object__shadow" aria-hidden="true"></span>
@@ -121,7 +123,7 @@ const first = colorways[0];
 					data-swatch
 					data-index={i}
 					data-id={c.id}
-					aria-current={i === 0 ? "true" : "false"}
+					aria-current={i === defaultIndex ? "true" : "false"}
 					aria-label={c.name[lang]}
 					style={`--chip:${c.chip};`}
 				>
@@ -183,15 +185,24 @@ const first = colorways[0];
 
 				<div class="drawer__links">
 					<a class="drawer__link" data-link-amazon href={first.amazonUrl} target="_blank" rel="noopener">
-						<span>{t.drawer.amazon}</span>
+						<span class="drawer__link-label">
+							<BrandIcon brand="amazon" class="drawer__link-icon" />
+							<span>{t.drawer.amazon}</span>
+						</span>
 						<span aria-hidden="true">↗</span>
 					</a>
 					<a class="drawer__link" data-link-noon href={first.noonUrl} target="_blank" rel="noopener">
-						<span>{t.drawer.noon}</span>
+						<span class="drawer__link-label">
+							<BrandIcon brand="noon" class="drawer__link-icon" />
+							<span>{t.drawer.noon}</span>
+						</span>
 						<span aria-hidden="true">↗</span>
 					</a>
 					<a class="drawer__link" href={waHref} target="_blank" rel="noopener">
-						<span>{t.drawer.whatsapp}</span>
+						<span class="drawer__link-label">
+							<BrandIcon brand="whatsapp" class="drawer__link-icon" />
+							<span>{t.drawer.whatsapp}</span>
+						</span>
 						<span aria-hidden="true">↗</span>
 					</a>
 				</div>
@@ -254,7 +265,7 @@ const first = colorways[0];
 		const linkNoon = viewer.querySelector<HTMLAnchorElement>("[data-link-noon]");
 		const hint = viewer.querySelector<HTMLElement>("[data-swipe-hint]");
 
-		let current = 0;
+		let current = Number(viewer.dataset.default ?? 0);
 		let busy = false;
 		// Arabic is RTL: content advances the other way, so the motion mirrors with it.
 		const mx = lang === "ar" ? -1 : 1;
@@ -266,6 +277,7 @@ const first = colorways[0];
 		function paint(i: number) {
 			const c = colorways[i];
 			viewer!.style.setProperty("--bg", c.bg);
+			document.documentElement.style.setProperty("--hero-bg", c.bg);
 			titleText!.textContent = c.name[lang];
 			if (drawerColor) drawerColor.textContent = c.name[lang];
 			if (linkAmazon) {
@@ -320,6 +332,7 @@ const first = colorways[0];
 
 			// background crossfade starts now via CSS
 			viewer!.style.setProperty("--bg", colorways[next].bg);
+			document.documentElement.style.setProperty("--hero-bg", colorways[next].bg);
 
 			const tl = gsap.timeline({
 				onComplete: () => {

@@ -1,5 +1,6 @@
 ---
 import { getCopy, whatsappHref, type Lang } from "../data/catalog";
+import BrandIcon from "./BrandIcon.astro";
 
 interface Props {
 	lang: Lang;
@@ -13,7 +14,6 @@ const waHref = whatsappHref(lang);
 <section class="subscribe" id="subscribe" data-subscribe-section aria-labelledby="subscribe-title">
 	<div class="subscribe__inner">
 		<div class="subscribe__intro">
-			<p class="eyebrow">{t.subscribe.eyebrow}</p>
 			<h2 class="subscribe__title" id="subscribe-title">{t.subscribe.title}</h2>
 			<p class="subscribe__lead">{t.subscribe.lead}</p>
 		</div>
@@ -62,10 +62,7 @@ const waHref = whatsappHref(lang);
 
 			<p class="subscribe__privacy">{t.subscribe.privacy}</p>
 			<a class="subscribe__contact" href={waHref} target="_blank" rel="noopener">
-				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-					<path d="M20.4 11.6a8.1 8.1 0 0 1-12 7.2L4 20l1.2-4.2a8.1 8.1 0 1 1 15.2-4.2Z" stroke-linejoin="round" />
-					<path d="M9 8.4c.3 2.7 2.3 4.7 5 5" stroke-linecap="round" />
-				</svg>
+				<BrandIcon brand="whatsapp" class="subscribe__contact-icon" />
 				<span>{t.subscribe.contact}</span>
 			</a>
 		</div>
