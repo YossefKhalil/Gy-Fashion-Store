@@ -263,9 +263,18 @@ async function loadPrevious() {
 
 const [previous, noon, amazon] = await Promise.all([loadPrevious(), fetchNoon(), fetchAmazon()]);
 
-if (!noon && !amazon && !Object.keys(previous.products ?? {}).length) {
-  console.error("[error] no source produced data and there is no previous file. Nothing written.");
-  process.exit(1);
+const hasPrevious = Object.keys(previous.products ?? {}).length > 0;
+const attempted = Boolean(
+  (process.env.NOON_CREDENTIALS_JSON || "").trim() || (process.env.APIFY_TOKEN || "").trim(),
+);
+
+if (!noon && !amazon && !hasPrevious) {
+  if (attempted) {
+    console.error("[error] every configured source failed and there is no previous file. Nothing written.");
+    process.exit(1);
+  }
+  console.log("[skip] no sources configured yet (no noon / Amazon secrets). Nothing written.");
+  process.exit(0);
 }
 
 const products = { ...(previous.products ?? {}) };
