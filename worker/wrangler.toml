@@ -1,0 +1,21 @@
+name = "gy-fashion-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Every 5 minutes. 0-1 orders/day, so this is plenty.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+AMAZON_MARKETPLACE_ID = "ARBP9OOSHTCHU"
+
+# Secrets (set with `wrangler secret put NAME`):
+#   SUPABASE_URL
+#   SUPABASE_SERVICE_ROLE_KEY
+#   NOON_CREDENTIALS_JSON   (paste the whole service-account .json)
+#   NOON_WAREHOUSE_CODE
+#   AMAZON_CLIENT_ID
+#   AMAZON_CLIENT_SECRET
+#   AMAZON_REFRESH_TOKEN
+#   AMAZON_SELLER_ID

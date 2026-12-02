@@ -21,7 +21,10 @@ noon/Amazon listings.
   buttons and a WhatsApp question link
 - Newsletter section: 10% code `GY10`, optional Supabase signup, WhatsApp handoff
 - Footer with shop, marketplace and contact links
-- 12 static pages, mobile-first, reduced-motion support, no-JS hero fallback
+- 13 static pages, mobile-first, reduced-motion support, no-JS hero fallback
+- Admin at `/admin` (stock + price only), Arabic RTL and mobile-first: every size
+  on one page, one price per product, the rest managed on noon/Amazon
+- Cloudflare Worker scaffold for the noon/Amazon sync (`worker/`)
 - Supabase schema for products, variants, shared stock pools, channel mappings,
   inventory ledger, order notifications, sync jobs, subscribers and audit log
 - Priority-mirror logic in the `channel_quantities` view:
@@ -71,11 +74,31 @@ access; anonymous users may insert a newsletter email but cannot read the list.
 Marketplace secrets and the service-role key belong in the sync worker, never in
 the browser or the Astro env.
 
+## Admin (`/admin`)
+
+A static page plus Supabase Auth. Every read and write is enforced by row level
+security (`public.is_admin()`); the page only renders a login until a session
+exists. The first thing to open after deploying.
+
+- **المخزون (stock):** every product's sizes on one page, `−` / `+` steppers,
+  green/red availability, the noon/Amazon mirror, debounced auto-save and an
+  inventory-ledger row per change.
+- **الأسعار (prices):** one price per product, applied to all sizes and both
+  channels.
+- **المزيد (more):** buttons to manage titles, descriptions, images and listing
+  status on Amazon Seller Central and noon Seller Lab, plus the priority /
+  sync / panic policy.
+
+Without `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` it shows the setup
+steps and a demo preview. Create the admin user and add its UUID to
+`admin_users` — see [`supabase/README.md`](./supabase/README.md).
+
 ## Sync model (API-based)
 
 - Save in admin → write to Supabase → enqueue a `sync_jobs` row
 - Cloudflare Worker claims the job → noon/Amazon API → writes status/error back
-- Admin shows per-channel state, last sync time and errors
+- Exact endpoints, auth and payloads: [`MARKETPLACE-API.md`](./MARKETPLACE-API.md)
+- Worker scaffold: [`worker/`](./worker/) (run it with `wrangler deploy`)
 - Shared stock pools (`stock_group` + `is_stock_owner`) stop navy/navy-red from
   double-counting the same physical units
 
@@ -93,12 +116,11 @@ the initial catalogue. Existing listings are mapped by `external_sku` /
 
 ## Next milestones
 
-1. Admin/PIM UI: login + MFA + dashboard + product/variant matrix + stock/price +
-   channel mappings + subscribers + panic button
-2. noon API adapter: stock, price and content sync; QC status
-3. Amazon SP-API adapter: listings, variations and FBM quantity
-4. Order notifications: admin feed + WhatsApp contact; optional WhatsApp Cloud API
-5. Mirror watchdog, panic button and reconciliation
+1. Create the Supabase project, run the schema + seed, add the admin user.
+2. Replace the placeholder WhatsApp number with the real business number.
+3. Wire the Worker secrets and test one SKU end to end.
+4. Order notifications: admin feed + WhatsApp contact; optional WhatsApp Cloud API.
+5. Mirror watchdog and reconciliation.
 
 ## License
 

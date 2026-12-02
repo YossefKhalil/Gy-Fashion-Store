@@ -1,6 +1,6 @@
 # GY Fashion — Session Status Snapshot
 
-_Last updated: 2026-12-02 ~14:15 (second polish pass: favicon + site name, noon/Amazon/WhatsApp brand marks, README/NOTICE/LICENCE, desktop hero scale; "Available sizes" then rebuilt a second time as a green/red segmented-capsule stock board on user feedback). Purpose: safe compaction. This file is the authoritative handoff for the current build session._
+_Last updated: 2026-12-02 ~15:05 (admin/PIM at `/admin` for stock + price, mobile-first Arabic RTL; `MARKETPLACE-API.md` + `worker/` sync scaffold for noon + Amazon). Purpose: safe compaction. This file is the authoritative handoff for the current build session._
 
 ---
 
@@ -149,6 +149,19 @@ Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-vie
 - **Licence/branding (MIT code, reserved brand):** added `LICENSE` (MIT, name “GY Fashion”) + `NOTICE.md` (code MIT; GY name/logo/favicon/product photos/jacket designs/copy all rights reserved; Amazon–noon–WhatsApp marks belong to their owners); `README.md` gained a “License” section; `package.json` `license` → `MIT`.
 - **Cloudflare:** added `.node-version` = `22.23.4` to pin the Pages build Node (matches `engines`). `public/_qa.html` QA harness deleted again — must never be committed.
 
+### 7-3. Admin / PIM + marketplace sync (2026-12-02, after user feedback)
+
+- **`/admin`** — static Astro page (`src/pages/admin/index.astro`) + `@supabase/supabase-js`. No SSR, no adapter: the storefront stays static/free. All access is enforced by Supabase Auth + RLS (`public.is_admin()`); the page only shows a login until a session exists. `noindex`.
+- **Scope was cut to stock + price only** (user: "overcomplicated"). Three Arabic RTL, mobile-first tabs:
+  - **المخزون** — every product's sizes on **one page**; `−`/`+` steppers (46px), green/red status pill, text like `نون 4 · أمازون 4`, debounced auto-save (500ms) → `variants.stock` + `inventory_ledger`. Shared variants (navy-red) show "يتبع مخزون GY-NVY-n" and no stepper.
+  - **الأسعار** — one price per product; edits all variants (and both channels), debounced auto-save.
+  - **المزيد** — buttons to manage titles/descriptions/images on **Amazon Seller Central** (`https://sellercentral.amazon.eg/`) and **noon Seller Lab** (`https://seller.noon.com/`), plus the priority / sync / panic policy. No product editor.
+- **Readability pass:** base 16px IBM Plex Sans Arabic, labels 13–15px, no tiny uppercase Arabic, 46px touch targets, plain sentences. `src/styles/admin.css` rewritten lean.
+- **Demo mode:** with no Supabase env it shows setup steps + "معاينة الواجهة" which loads seed-shaped sample data so the UI can be reviewed without a project.
+- **`MARKETPLACE-API.md`** — researched integration spec (noon Partner API + Amazon SP-API): exact auth, endpoints, payloads and mapping. **`worker/`** — Cloudflare Worker scaffold: `src/noon.ts` (RS256 JWT → cookie, UpdateStock, BatchUpsertPricing, GetStock), `src/amazon.ts` (LWA token, `patchListingsItem` for `fulfillment_availability` and `purchasable_offer`, orders read), `src/index.ts` (cron claims `sync_jobs`, resolves target from `channel_quantities`/`variants.price`, writes back `variant_channels`), `wrangler.toml`, README. **`npx tsc --noEmit` passes**; not yet run against live credentials.
+- **Key API facts:** noon base `https://noon-api-gateway.noon.partners`, `User-Agent` required, `POST /identity/public/v1/api/login`, `POST /stock/v1/stock-update` (absolute qty), `POST /pricing/v1/pricing/upsert` (country `eg`). Amazon EU endpoint `https://sellingpartnerapi-eu.amazon.com`; Egypt marketplace id **`ARBP9OOSHTCHU`**; stock = merge `/attributes/fulfillment_availability`, price = merge `/attributes/purchasable_offer` with `currency EGP`, `audience ALL`. `patchListingsItem` is 5 rps.
+- **Dependency added:** `@supabase/supabase-js` (root). `.env` is still absent, so the site builds with the no-backend fallback. `dist/` is 13 pages.
+
 ---
 
 ## 7A. Supabase backend foundation (added 2026-12-02)
@@ -180,14 +193,14 @@ Full step-by-step guide in **`API-SETUP.md`**. **No credentials yet**, so the sy
 
 ## 9. Immediate next work (in order)
 
-1. **Cloudflare Pages build error (open, needs the exact message).** The user hits an error deploying to Cloudflare. Repo side is now ready: `.node-version` `22.23.4`, build `npm run build`, output `dist/`, no oversized files. **Ask the user to paste the exact Cloudflare error** (build log tail, or the dashboard message). Likely causes to check first: Node version mismatch, wrong build command / output directory for the Pages project, or a `_redirects`/`_headers` mismatch. Not yet reproduced locally (local build passes 12 pages).
-2. **Amazon API is where the user is stuck** (see §8). No credentials yet. Reference they shared: `https://sellercentral.amazon.eg/help/hub/reference/GD76M4FUWL4NEU32` (login-walled; topic not confirmed). Decide with the user: (a) do the Developer Central private-app self-authorisation now (Professional account + AWS IAM with card on file), or (b) **launch first** with the site live and marketplace links only, and add sync later. The site does not need the API to launch.
-3. **Create the Supabase project** (blocked on user): run `supabase/schema.sql` + `supabase/seed.sql`, create the admin user, insert `admin_users`, put the real URL + anon key in `.env`.
-4. **Replace** placeholder WhatsApp number `201000000000` with the real business number (blocked on user).
-5. Build the single-account admin/PIM UI at `/admin` (Auth + TOTP, dashboard, products, variants/stock, channel mappings, sync status, subscribers, settings/panic).
-6. Cloudflare Worker sync engine (blocked on noon/Amazon API credentials; steps in `API-SETUP.md`).
-7. Deploy to Cloudflare Pages once the WhatsApp number and Supabase env are real.
-8. Optional remaining polish: swipe-hint only-on-first-visit; pointer parallax (±8px, ±4deg) on fine pointers; bottom-right ruler icon; verify `back.out` overshoot at desktop.
+1. **Create the Supabase project** (blocked on user): run `supabase/schema.sql` + `supabase/seed.sql`, create the admin user, insert `admin_users`, put the real URL + anon key in `.env`. This is what makes `/admin` real (it is built and working in demo mode).
+2. **Replace** placeholder WhatsApp number `201000000000` with the real business number (blocked on user).
+3. **Cloudflare Pages build error (open, needs the exact message).** Repo side is ready: `.node-version` `22.23.4`, build `npm run build`, output `dist/`, 13 pages, no oversized files. Ask the user to paste the exact Cloudflare error (build log tail or dashboard message).
+4. **Amazon API** (see §8 and `MARKETPLACE-API.md`): Professional account + AWS IAM (card on file) + Developer Central private app + self-authorisation. The site and admin do **not** need this to launch.
+5. **Wire the Worker** (`worker/`): `npm install`, `wrangler login`, set the secrets, deploy. Fill `variant_channels.external_sku` for every mapping first. Test one SKU with `POST /run`.
+6. **noon**: request Stock/Pricing/FBPI access, create the service-account `.json`, note the warehouse code, test reads before writes.
+7. Deploy the site to Cloudflare Pages once the WhatsApp number and Supabase env are real.
+8. Optional polish: swipe-hint only-on-first-visit; pointer parallax (±8px, ±4deg) on fine pointers; bottom-right ruler icon; verify `back.out` overshoot at desktop.
 
 ---
 
