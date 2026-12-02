@@ -211,6 +211,17 @@ Supersedes the `.size-board` capsule from §7-2/§7-5. The old separate pill row
 
 ---
 
+### 7D. Admin deferred → "coming soon"; issue opened (2026-12-03)
+
+- **Admin `/admin` replaced** with a professional **"coming soon" placeholder** (`src/pages/admin/index.astro`): brand-coded card, logo, `قريبًا / Coming soon` pill, an AR⇄EN toggle (localStorage `gy-admin-lang`), links to noon Seller Lab + Amazon Seller Central, and back to the store. `noindex`, does not touch Supabase.
+- **`src/styles/admin.css` deleted** (now unused; recoverable from git history at `92fdb9c`).
+- **The full PIM + noon/Amazon sync is deferred**, tracked in **issue #1** ("Deferred: automatic stock & price sync to noon + Amazon (API)"). `worker/`, `supabase/schema.sql`, `MARKETPLACE-API.md` and `API-SETUP.md` stay in the repo, ready to reconnect.
+- **Why Amazon is blocked:** creating a *production* app client in the Solution Provider Portal requires an approved **Developer Profile** (identity verification + profile/permissions review). Amazon Professional is currently free in Egypt (limited-time promo).
+- **WhatsApp number is now env-driven** (`PUBLIC_WHATSAPP_NUMBER`, digits only, no `+`); the CTAs hide when it is unset. It must be set in Cloudflare Pages or the buttons will not render. Local `.env` holds the real number; `.env.example` documents it.
+- **Bug fixed:** navy/navy-red noon URLs were `…/egypt-en/null/<SKU>/p/`; corrected to `children-s-jacket-with-a-hood` (in `catalog.ts` and `supabase/seed.sql`).
+
+---
+
 ## 7A. Supabase backend foundation (added 2026-12-02)
 
 - **`supabase/schema.sql`** — full initial schema: `products`, `product_images`, `variants`, `channels`, `variant_channels`, `inventory_ledger`, `channel_orders`, `sync_jobs`, `sync_runs`, `webhook_events`, `settings`, `audit_log`, `admin_users`, `subscribers`.

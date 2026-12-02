@@ -1,7 +1,9 @@
 ---
-// GY Fashion — admin / PIM. Stock and price only; the rest is managed on
-// noon / Amazon. Static page; access is enforced by Supabase Auth + RLS.
-import "../../styles/admin.css";
+// Professional "coming soon" placeholder for the admin area.
+// The full PIM (stock + price) is deferred — see the GitHub issue
+// "Deferred: push stock & prices to noon + Amazon (API sync)".
+const AMAZON_SELLER = "https://sellercentral.amazon.eg/";
+const NOON_SELLER = "https://seller.noon.com/";
 ---
 
 <!doctype html>
@@ -9,1243 +11,270 @@ import "../../styles/admin.css";
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="robots" content="noindex, nofollow" />
-		<title>لوحة التحكم — GY Fashion</title>
-		<meta name="theme-color" content="#f3eee6" />
-		<link rel="icon" href="/favicon.png" type="image/png" />
+		<meta name="robots" content="noindex" />
+		<title>GY Fashion</title>
+		<link rel="icon" type="image/png" href="/favicon.png" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
 			href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600&display=swap"
 			rel="stylesheet"
 		/>
+		<style>
+			:root {
+				--page: #f5f0e7;
+				--ink: #151412;
+				--muted: rgba(21, 20, 18, 0.6);
+				--faint: rgba(21, 20, 18, 0.42);
+				--line: rgba(21, 20, 18, 0.12);
+				--accent: #6f2b2d;
+				--panel: #fffdf9;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				margin: 0;
+				min-height: 100%;
+			}
+			body {
+				background:
+					radial-gradient(120% 80% at 100% 0%, rgba(143, 74, 47, 0.1), transparent 55%),
+					radial-gradient(110% 70% at 0% 100%, rgba(111, 43, 45, 0.1), transparent 55%),
+					var(--page);
+				color: var(--ink);
+				font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+				display: grid;
+				place-items: center;
+				padding: 28px 18px;
+				-webkit-font-smoothing: antialiased;
+			}
+			.card {
+				width: 100%;
+				max-width: 460px;
+				background: var(--panel);
+				border: 1px solid var(--line);
+				border-radius: 22px;
+				padding: 40px 30px 30px;
+				text-align: center;
+				box-shadow: 0 40px 80px -50px rgba(21, 20, 18, 0.55);
+				animation: rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+			}
+			.mark {
+				width: 44px;
+				height: 44px;
+				display: block;
+				margin: 0 auto 18px;
+			}
+			.eyebrow {
+				font-family: "DM Mono", monospace;
+				font-size: 11px;
+				letter-spacing: 0.22em;
+				text-transform: uppercase;
+				color: var(--faint);
+				margin: 0 0 10px;
+			}
+			h1 {
+				font-size: 27px;
+				font-weight: 600;
+				line-height: 1.25;
+				margin: 0;
+			}
+			.pill {
+				display: inline-flex;
+				align-items: center;
+				gap: 7px;
+				margin: 16px 0 0;
+				padding: 6px 14px;
+				border-radius: 999px;
+				background: rgba(111, 43, 45, 0.08);
+				color: var(--accent);
+				font-size: 12.5px;
+				font-weight: 600;
+			}
+			.pill i {
+				width: 7px;
+				height: 7px;
+				border-radius: 999px;
+				background: var(--accent);
+				animation: pulse 1.8s ease-in-out infinite;
+			}
+			.lead {
+				margin: 20px auto 0;
+				max-width: 34ch;
+				font-size: 15px;
+				line-height: 1.85;
+				color: var(--muted);
+			}
+			.rule {
+				height: 1px;
+				background: var(--line);
+				margin: 26px 0 20px;
+			}
+			.note {
+				margin: 0 0 18px;
+				font-size: 13px;
+				line-height: 1.8;
+				color: var(--muted);
+			}
+			.links {
+				display: grid;
+				gap: 9px;
+			}
+			.link {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 10px;
+				min-height: 52px;
+				padding: 0 16px;
+				border: 1px solid var(--line);
+				border-radius: 13px;
+				background: #fff;
+				text-decoration: none;
+				color: var(--ink);
+				font-size: 14.5px;
+				font-weight: 500;
+				transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+			}
+			.link:hover,
+			.link:focus-visible {
+				border-color: rgba(21, 20, 18, 0.28);
+				transform: translateY(-1px);
+				box-shadow: 0 16px 30px -24px rgba(21, 20, 18, 0.6);
+				outline: none;
+			}
+			.link__go {
+				font-family: "DM Mono", monospace;
+				font-size: 12px;
+				color: var(--faint);
+			}
+			.link--store {
+				background: var(--ink);
+				border-color: var(--ink);
+				color: #fff;
+			}
+			.link--store .link__go {
+				color: rgba(255, 255, 255, 0.6);
+			}
+			.lang {
+				position: fixed;
+				top: 18px;
+				inset-inline-end: 18px;
+				min-height: 38px;
+				padding: 0 14px;
+				border: 1px solid var(--line);
+				border-radius: 999px;
+				background: rgba(255, 253, 249, 0.9);
+				backdrop-filter: blur(8px);
+				color: var(--ink);
+				font: inherit;
+				font-size: 12.5px;
+				font-weight: 600;
+				cursor: pointer;
+			}
+			.lang:hover {
+				border-color: rgba(21, 20, 18, 0.3);
+			}
+			@keyframes rise {
+				from {
+					opacity: 0;
+					transform: translateY(18px) scale(0.985);
+				}
+			}
+			@keyframes pulse {
+				0%,
+				100% {
+					opacity: 1;
+					transform: scale(1);
+				}
+				50% {
+					opacity: 0.45;
+					transform: scale(0.8);
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.card,
+				.pill i {
+					animation: none;
+				}
+			}
+		</style>
 	</head>
 	<body>
-		<div id="adm"></div>
+		<button class="lang" data-lang type="button" aria-label="Language / اللغة">EN</button>
+
+		<main class="card">
+			<img class="mark" src="/logo.png" alt="GY Fashion" width="44" height="44" />
+			<p class="eyebrow">GY Fashion</p>
+			<h1 data-ar="لوحة تحكم GY" data-en="GY Dashboard">لوحة تحكم GY</h1>
+
+			<span class="pill"><i aria-hidden="true"></i><span data-ar="قريبًا" data-en="Coming soon">قريبًا</span></span>
+
+			<p
+				class="lead"
+				data-ar="نُجهّز لوحة تحكم احترافية لإدارة المخزون والأسعار ومزامنتها مع نون وأمازون."
+				data-en="We're building a professional dashboard to manage stock and prices and sync them with noon and Amazon."
+			>
+				نُجهّز لوحة تحكم احترافية لإدارة المخزون والأسعار ومزامنتها مع نون وأمازون.
+			</p>
+
+			<div class="rule"></div>
+
+			<p
+				class="note"
+				data-ar="حتى ذلك الحين، تُدار العناوين والأوصاف والصور والحالة من نون وأمازون مباشرة."
+				data-en="Until then, titles, descriptions, images and status are managed on noon and Amazon."
+			>
+				حتى ذلك الحين، تُدار العناوين والأوصاف والصور والحالة من نون وأمازون مباشرة.
+			</p>
+
+			<div class="links">
+				<a class="link" href={NOON_SELLER} target="_blank" rel="noopener">
+					<span data-ar="نون — Seller Lab" data-en="noon — Seller Lab">نون — Seller Lab</span>
+					<span class="link__go" aria-hidden="true">↗</span>
+				</a>
+				<a class="link" href={AMAZON_SELLER} target="_blank" rel="noopener">
+					<span data-ar="أمازون — لوحة البائع" data-en="Amazon — Seller Central">أمازون — لوحة البائع</span>
+					<span class="link__go" aria-hidden="true">↗</span>
+				</a>
+				<a class="link link--store" href="/">
+					<span data-ar="العودة إلى المتجر" data-en="Back to the store">العودة إلى المتجر</span>
+					<span class="link__go" aria-hidden="true">→</span>
+				</a>
+			</div>
+		</main>
+
 		<script>
-			import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+			const html = document.documentElement;
+			let lang: "ar" | "en" = "ar";
+			try {
+				lang = localStorage.getItem("gy-admin-lang") === "en" ? "en" : "ar";
+			} catch {
+				/* ignore */
+			}
 
-			const URL_ = import.meta.env.PUBLIC_SUPABASE_URL as string | undefined;
-			const KEY_ = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined;
-			const CONFIGURED = Boolean(URL_ && KEY_);
-
-			const AMAZON_SELLER = "https://sellercentral.amazon.eg/";
-			const NOON_SELLER = "https://seller.noon.com/";
-			const HOLD_MS = 5000;
-
-			const ICON = {
-				amazon:
-					'<svg viewBox="0 0 448 512" fill="currentColor" aria-hidden="true"><path d="M257.2 162.7c-48.7 1.8-169.5 15.5-169.5 117.5 0 109.5 138.3 114 183.5 43.2 6.5 10.2 35.4 37.5 45.3 46.8l56.8-56S341 288.9 341 261.4V114.3C341 89 316.5 32 228.7 32 140.7 32 94 87 94 136.3l73.5 6.8c16.3-49.5 54.2-49.5 54.2-49.5 40.7-.1 35.5 29.8 35.5 69.1zm0 86.8c0 80-84.2 68-84.2 17.2 0-47.2 50.5-56.7 84.2-57.8v40.6zm136 163.5c-7.7 10-70 67-174.5 67S34.2 408.5 9.7 379c-6.8-7.7 1-11.3 5.5-8.3C88.5 415.2 203 488.5 387.7 401c7.5-3.7 13.3 2 5.5 12zm39.8 2.2c-6.5 15.8-16 26.8-21.2 31-5.5 4.5-9.5 2.7-6.5-3.8s19.3-46.5 12.7-55c-6.5-8.3-37-4.3-48-3.2-10.8 1-13 2-14-.3-2.3-5.7 21.7-15.5 37.5-17.5 15.7-1.8 41-.8 46 5.7 3.7 5.1 0 27.1-6.5 43.1z"/></svg>',
-				noon:
-					'<svg viewBox="0 0 407.99 407.99" fill="currentColor" aria-hidden="true"><path d="M239,100.22c-9.14-3.65-19.01-5.48-28.88-5.48c-5.85,0-11.7,0.73-17.55,1.83l-23.58,40.56c9.69-5.3,20.47-7.86,31.62-7.67c6.76,0,13.34,0.91,19.74,2.74L239,100.22z"/><path d="M95.34,209.29c0,58.46,49.71,103.95,107.65,103.95c60.68,0,109.67-48.96,109.67-108.52c0-34.89-16.82-65.59-41.86-86.05l-18.28,31.61c16.08,13.7,25.41,33.8,25.41,54.99c0,40.56-33.63,73.81-74.94,73.81s-74.76-33.43-74.76-74.72v-0.18c0-4.93,0.36-9.87,1.28-14.62L95.34,209.29z"/></svg>',
-			};
-
-			const COPY = {
-				ar: {
-					nav: { title: "لوحة التحكم", exit: "خروج", switch: "EN" },
-					tabs: { stock: "المخزون", prices: "الأسعار", more: "المزيد" },
-					common: {
-						noon: "نون",
-						amazon: "أمازون",
-						currency: "ج.م",
-						pieces: (n: number) => `${n} قطعة`,
-					},
-					stock: {
-						leadManual: "عدّل كمية كل منصة مباشرة. الوضع اليدوي هو الافتراضي — التلقائي في «المزيد».",
-						leadMirror: "الكمية تُحسب من المخزون: القطعة الواحدة للأولوية، واثنتان أو أكثر تظهر كاملة على القناتين.",
-						leadSplit: "المتاح يُقسَم بالتساوي بين القناتين، والباقي (إن وُجد) يذهب للأولوية.",
-						priority: "الأولوية عند قطعة واحدة",
-						prioritySplit: "الأولوية للباقي",
-						mode: "طريقة التوزيع",
-						mirror: "انعكاس",
-						split: "توزيع",
-						mirrorHint: "الكمية الكاملة تظهر على القناتين، والقطعة الأخيرة وحدها تذهب للأولوية.",
-						splitHint: "نصف الكمية لكل قناة، والباقي يذهب للأولوية.",
-						follows: (g: string) => `يتبع مخزون ${g}`,
-						empty: "لا توجد منتجات بعد. شغّل supabase/seed.sql.",
-					},
-					prices: {
-						leadAuto: "سعر واحد يُطبَّق على نون وأمازون.",
-						leadManual: "سعر مستقل لكل منصة.",
-						both: "السعر (القناتان)",
-						empty: "لا توجد منتجات بعد.",
-					},
-					save: {
-						one: "<b>1</b> تغيير",
-						many: (n: number) => `<b>${n}</b> تغييرات`,
-						all: "حفظ الكل",
-						discard: "تجاهل",
-						saving: "جارٍ الحفظ…",
-						done: "تم حفظ التغييرات.",
-					},
-					more: {
-						lead: "إعدادات المخزون والسعر، وإدارة باقي البيانات من نون وأمازون.",
-						stockMode: "طريقة المخزون",
-						manual: "يدوي",
-						mirror: "انعكاس",
-						split: "توزيع",
-						manualHint: "أنت تحدد كمية نون وأمازون لكل مقاس. تأكد أن مجموعهما لا يتجاوز مخزونك.",
-						mirrorHint: "الكمية الكاملة تظهر على القناتين، والقطعة الأخيرة وحدها تذهب للأولوية.",
-						splitHint: "نصف الكمية لكل قناة، والباقي يذهب للأولوية.",
-						onePrice: "سعر واحد للقناتين",
-						onePriceOn: "نفس السعر يُرسل لنون وأمازون.",
-						onePriceOff: "سعر مستقل لكل منصة.",
-						sync: "تشغيل المزامنة",
-						syncHint: "عند الإيقاف يظهر المنتج «نفد» على القناتين.",
-						panic: "إيقاف طارئ",
-						panicOn: "إلغاء الإيقاف الطارئ",
-						panicHint: "يصفّر الكميات على نون وأمازون فورًا. اضغط باستمرار للتأكيد.",
-						hold: "اضغط باستمرار ٥ ثوانٍ",
-						manage: "إدارة باقي البيانات",
-						seller: "لوحة البائع",
-						manageNote: "العناوين والأوصاف والصور والحالة تُدار من هناك.",
-						signout: "تسجيل الخروج",
-					},
-					login: {
-						title: "لوحة تحكم GY",
-						lead: "سجّل الدخول لإدارة المخزون والأسعار.",
-						email: "البريد الإلكتروني",
-						password: "كلمة المرور",
-						submit: "تسجيل الدخول",
-						bad: "بيانات الدخول غير صحيحة.",
-						confirm: "تم إنشاء الحساب. أكّد بريدك الإلكتروني ثم سجّل الدخول.",
-					},
-					setup: {
-						lead: "لم يتم ربط Supabase بعد.",
-						step3: "أنشئ مستخدم المسؤول وأدخِل الـ UUID في",
-						demo: "معاينة الواجهة (بيانات تجريبية)",
-					},
-					demoBanner: "معاينة — بيانات تجريبية، لن تُحفظ تغييراتك.",
-					notAdmin: "هذا الحساب ليس حساب المسؤول. أضِف معرّف المستخدم (UUID) إلى جدول admin_users.",
-					errorPrefix: "تعذّر تحميل البيانات: ",
-				},
-				en: {
-					nav: { title: "Admin", exit: "Exit", switch: "ع" },
-					tabs: { stock: "Stock", prices: "Prices", more: "More" },
-					common: {
-						noon: "noon",
-						amazon: "Amazon",
-						currency: "EGP",
-						pieces: (n: number) => `${n} pcs`,
-					},
-					stock: {
-						leadManual: "Set each platform's quantity directly. Manual is the default — auto is in More.",
-						leadMirror: "Computed from stock: one unit goes to the priority channel, 2+ show in full on both.",
-						leadSplit: "Available units are split evenly across both channels, and any remainder goes to the priority channel.",
-						priority: "Priority when only 1 is left",
-						prioritySplit: "Priority gets the remainder",
-						mode: "Distribution",
-						mirror: "Mirror",
-						split: "Split",
-						mirrorHint: "The full quantity shows on both channels; only the last unit goes to the priority one.",
-						splitHint: "Half to each channel, with the remainder going to the priority one.",
-						follows: (g: string) => `uses stock ${g}`,
-						empty: "No products yet. Run supabase/seed.sql.",
-					},
-					prices: {
-						leadAuto: "One price for noon and Amazon.",
-						leadManual: "A separate price for each platform.",
-						both: "Price (both channels)",
-						empty: "No products yet.",
-					},
-					save: {
-						one: "<b>1</b> change",
-						many: (n: number) => `<b>${n}</b> changes`,
-						all: "Save all",
-						discard: "Discard",
-						saving: "Saving…",
-						done: "Changes saved.",
-					},
-					more: {
-						lead: "Stock and price settings; everything else is managed on noon and Amazon.",
-						stockMode: "Stock mode",
-						manual: "Manual",
-						mirror: "Mirror",
-						split: "Split",
-						manualHint: "You set noon and Amazon for each size. Keep their sum within your stock.",
-						mirrorHint: "The full quantity shows on both channels; only the last unit goes to the priority one.",
-						splitHint: "Half to each channel, with the remainder going to the priority one.",
-						onePrice: "One price for both",
-						onePriceOn: "The same price goes to noon and Amazon.",
-						onePriceOff: "A separate price for each platform.",
-						sync: "Sync enabled",
-						syncHint: "When off, the product shows as sold out on both.",
-						panic: "Panic stop",
-						panicOn: "Cancel panic stop",
-						panicHint: "Zeroes quantities on noon and Amazon immediately. Hold to confirm.",
-						hold: "Hold for 5 seconds",
-						manage: "Manage the rest",
-						seller: "Seller Central",
-						manageNote: "Titles, descriptions, images and status are managed there.",
-						signout: "Sign out",
-					},
-					login: {
-						title: "GY Admin",
-						lead: "Sign in to manage stock and prices.",
-						email: "Email",
-						password: "Password",
-						submit: "Sign in",
-						bad: "Incorrect email or password.",
-						confirm: "Account created. Confirm your email, then sign in.",
-					},
-					setup: {
-						lead: "Supabase is not connected yet.",
-						step3: "Create the admin user and insert the UUID into",
-						demo: "Preview the UI (sample data)",
-					},
-					demoBanner: "Preview — sample data, your changes are not saved.",
-					notAdmin: "This account is not the admin. Add its UUID to the admin_users table.",
-					errorPrefix: "Could not load data: ",
-				},
-			};
-
-			type Lang = "ar" | "en";
-			type Product = { id: string; slug: string; name_ar: string; name_en: string };
-			type Variant = {
-				id: string;
-				product_id: string;
-				sku: string;
-				size: string;
-				colour_hex: string | null;
-				price: number;
-				noon_price: number | null;
-				amazon_price: number | null;
-				stock: number;
-				noon_qty: number | null;
-				amazon_qty: number | null;
-				reserved: number;
-				safety_stock: number;
-				stock_group: string | null;
-				is_stock_owner: boolean;
-				available: number;
-				_base: Record<string, number | null>;
-			};
-			type Image = { product_id: string; url: string; is_primary: boolean };
-			type StockMode = "manual" | "mirror" | "split";
-			type Settings = {
-				priority_channel: "noon" | "amazon";
-				sync_enabled: boolean;
-				panic: boolean;
-				stock_mode: StockMode;
-				auto_price: boolean;
-			};
-			type View = "stock" | "prices" | "more";
-
-			const storedLang = (() => {
+			function apply() {
+				html.lang = lang;
+				html.dir = lang === "ar" ? "rtl" : "ltr";
+				document.querySelectorAll<HTMLElement>("[data-ar]").forEach((el) => {
+					el.textContent = lang === "ar" ? el.dataset.ar ?? "" : el.dataset.en ?? "";
+				});
+				const btn = document.querySelector<HTMLButtonElement>("[data-lang]");
+				if (btn) btn.textContent = lang === "ar" ? "EN" : "ع";
 				try {
-					return localStorage.getItem("gy-admin-lang");
-				} catch {
-					return null;
-				}
-			})();
-
-			const state = {
-				lang: (storedLang === "en" ? "en" : "ar") as Lang,
-				view: "stock" as View,
-				ready: false,
-				demo: false,
-				error: "",
-				notice: "",
-				loading: false,
-				saving: false,
-				user: null as { id: string; email: string | null } | null,
-				products: [] as Product[],
-				variants: [] as Variant[],
-				images: [] as Image[],
-				settings: null as Settings | null,
-				pendingStock: {} as Record<string, Record<string, number>>,
-				pendingPrice: {} as Record<string, Record<string, number>>,
-			};
-
-			let supa: SupabaseClient | null = null;
-			const c = () => COPY[state.lang];
-			let savedTimer: ReturnType<typeof setTimeout> | null = null;
-
-			/* ---------- helpers ---------- */
-			const esc = (s: unknown) =>
-				String(s ?? "").replace(/[&<>"']/g, (ch) =>
-					({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string,
-				);
-			const int0 = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
-			const mirrorOf = (available: number, s: Settings | null) => {
-				if (!s || !s.sync_enabled || s.panic) return { noon: 0, amazon: 0 };
-				if (available >= 2) return { noon: available, amazon: available };
-				if (available === 1) return s.priority_channel === "noon" ? { noon: 1, amazon: 0 } : { noon: 0, amazon: 1 };
-				return { noon: 0, amazon: 0 };
-			};
-			const splitOf = (available: number, s: Settings | null) => {
-				if (!s || !s.sync_enabled || s.panic) return { noon: 0, amazon: 0 };
-				const base = Math.floor(available / 2);
-				const rem = available - base * 2;
-				return s.priority_channel === "noon"
-					? { noon: base + rem, amazon: base }
-					: { noon: base, amazon: base + rem };
-			};
-			const stockMode = (): StockMode => state.settings?.stock_mode ?? "manual";
-			const isAuto = () => stockMode() !== "manual";
-			const autoQty = (available: number, s: Settings | null) =>
-				stockMode() === "split" ? splitOf(available, s) : mirrorOf(available, s);
-			const imageOf = (pid: string) => {
-				const list = state.images.filter((i) => i.product_id === pid);
-				return (list.find((i) => i.is_primary) ?? list[0])?.url ?? "";
-			};
-			const variantsOf = (pid: string) =>
-				state.variants
-					.filter((v) => v.product_id === pid)
-					.sort((a, b) => Number(a.size) - Number(b.size) || a.sku.localeCompare(b.sku));
-			const autoPrice = () => Boolean(state.settings?.auto_price ?? true);
-			const noonQty = (v: Variant) => (isAuto() ? autoQty(v.available, state.settings).noon : (v.noon_qty ?? 0));
-			const amazonQty = (v: Variant) => (isAuto() ? autoQty(v.available, state.settings).amazon : (v.amazon_qty ?? 0));
-			const groupTotals = (pid: string) => {
-				const owners = state.variants.filter((v) => v.product_id === pid && v.is_stock_owner);
-				if (isAuto()) return { auto: true, stock: owners.reduce((s, v) => s + v.stock, 0), noon: 0, amazon: 0 };
-				return {
-					auto: false,
-					stock: 0,
-					noon: owners.reduce((s, v) => s + noonQty(v), 0),
-					amazon: owners.reduce((s, v) => s + amazonQty(v), 0),
-				};
-			};
-			const priceOf = (pid: string, field: "price" | "noon_price" | "amazon_price") => {
-				const v = state.variants.find((x) => x.product_id === pid);
-				if (!v) return 0;
-				if (field === "price") return v.price;
-				return (field === "noon_price" ? v.noon_price : v.amazon_price) ?? v.price;
-			};
-			const pendingCount = () => Object.keys(state.pendingStock).length + Object.keys(state.pendingPrice).length;
-
-			function applyLang() {
-				document.documentElement.lang = state.lang;
-				document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
-				try {
-					localStorage.setItem("gy-admin-lang", state.lang);
+					localStorage.setItem("gy-admin-lang", lang);
 				} catch {
 					/* ignore */
 				}
 			}
 
-			/* ---------- demo ---------- */
-			function demoData() {
-				const plan: Record<string, number[]> = {
-					orange: [2, 1, 0, 3],
-					red: [5, 4, 2, 0],
-					pink: [2, 2, 2, 2],
-					navy: [0, 1, 4, 2],
-				};
-				const defs = [
-					{ slug: "orange", ar: "برتقالي", en: "Orange", hex: "#d9743f", px: "GY-ORG" },
-					{ slug: "red", ar: "أحمر", en: "Red", hex: "#b04345", px: "GY-RED" },
-					{ slug: "pink", ar: "وردي", en: "Pink", hex: "#c4608a", px: "GY-PNK" },
-					{ slug: "navy", ar: "كحلي", en: "Navy", hex: "#3d5a8f", px: "GY-NVY" },
-					{ slug: "navy-red", ar: "كحلي أحمر", en: "Navy Red", hex: "#4b3352", px: "GY-NVY-RED" },
-				];
-				state.products = [];
-				state.variants = [];
-				state.images = [];
-				defs.forEach((d) => {
-					const pid = `p-${d.slug}`;
-					state.products.push({
-						id: pid,
-						slug: d.slug,
-						name_ar: `جاكيت أطفالي شتوي ${d.ar}`,
-						name_en: `Kids' Winter Jacket — ${d.en}`,
-					});
-					state.images.push({ product_id: pid, url: `/products/puffer-${d.slug}.webp`, is_primary: true });
-					const shared = d.slug === "navy-red";
-					[1, 2, 3, 4].forEach((size) => {
-						const stock = shared ? 0 : plan[d.slug][size - 1];
-						const base = {
-							price: 500,
-							noon_price: null,
-							amazon_price: null,
-							stock,
-							noon_qty: shared ? 0 : Math.ceil(stock / 2),
-							amazon_qty: shared ? 0 : Math.floor(stock / 2),
-						};
-						state.variants.push({
-							id: `v-${d.slug}-${size}`,
-							product_id: pid,
-							sku: `${d.px}-${size}`,
-							size: String(size),
-							colour_hex: d.hex,
-							price: 500,
-							noon_price: null,
-							amazon_price: null,
-							stock,
-							noon_qty: base.noon_qty,
-							amazon_qty: base.amazon_qty,
-							reserved: 0,
-							safety_stock: 0,
-							stock_group: shared ? `GY-NVY-${size}` : null,
-							is_stock_owner: !shared,
-							available: stock,
-							_base: { ...base },
-						});
-					});
-				});
-				state.settings = { priority_channel: "amazon", sync_enabled: true, panic: false, stock_mode: "manual", auto_price: true };
-				state.pendingStock = {};
-				state.pendingPrice = {};
-			}
-
-			/* ---------- load ---------- */
-			async function load() {
-				if (!supa || !state.user) return;
-				state.loading = true;
-				state.error = "";
-				render();
-				try {
-					const [{ data: isAdmin }, prods, vars, imgs, setts] = await Promise.all([
-						supa.from("admin_users").select("user_id").eq("user_id", state.user.id).maybeSingle(),
-						supa.from("products").select("id,slug,name_ar,name_en").order("name_en"),
-						supa
-							.from("variants")
-							.select(
-								"id,product_id,sku,size,colour_hex,price,noon_price,amazon_price,stock,noon_qty,amazon_qty,reserved,safety_stock,stock_group,is_stock_owner,available",
-							)
-							.order("sku"),
-						supa.from("product_images").select("product_id,url,is_primary").order("position"),
-						supa
-							.from("settings")
-							.select("priority_channel,sync_enabled,panic,stock_mode,auto_price")
-							.eq("singleton", true)
-							.maybeSingle(),
-					]);
-					if (!isAdmin) {
-						state.error = c().notAdmin;
-						state.ready = false;
-						state.loading = false;
-						render();
-						return;
-					}
-					if (prods.error) throw prods.error;
-					state.products = ((prods.data ?? []) as Record<string, unknown>[]).map((p) => ({
-						id: String(p.id),
-						slug: String(p.slug),
-						name_ar: String(p.name_ar),
-						name_en: String(p.name_en),
-					}));
-					state.variants = ((vars.data ?? []) as Record<string, unknown>[]).map((v) => {
-						const base = {
-							price: Number(v.price),
-							noon_price: v.noon_price === null ? null : Number(v.noon_price),
-							amazon_price: v.amazon_price === null ? null : Number(v.amazon_price),
-							stock: Number(v.stock),
-							noon_qty: v.noon_qty === null ? null : Number(v.noon_qty),
-							amazon_qty: v.amazon_qty === null ? null : Number(v.amazon_qty),
-						};
-						return {
-							id: String(v.id),
-							product_id: String(v.product_id),
-							sku: String(v.sku),
-							size: String(v.size),
-							colour_hex: (v.colour_hex as string) ?? null,
-							price: base.price,
-							noon_price: base.noon_price,
-							amazon_price: base.amazon_price,
-							stock: base.stock,
-							noon_qty: base.noon_qty,
-							amazon_qty: base.amazon_qty,
-							reserved: Number(v.reserved),
-							safety_stock: Number(v.safety_stock),
-							stock_group: (v.stock_group as string) ?? null,
-							is_stock_owner: Boolean(v.is_stock_owner),
-							available: Number(v.available),
-							_base: { ...base },
-						};
-					});
-					state.images = ((imgs.data ?? []) as Record<string, unknown>[]).map((i) => ({
-						product_id: String(i.product_id),
-						url: String(i.url),
-						is_primary: Boolean(i.is_primary),
-					}));
-					state.settings = setts.data
-						? {
-								priority_channel: (setts.data as Record<string, unknown>).priority_channel as "noon" | "amazon",
-								sync_enabled: Boolean((setts.data as Record<string, unknown>).sync_enabled),
-								panic: Boolean((setts.data as Record<string, unknown>).panic),
-								stock_mode: ((setts.data as Record<string, unknown>).stock_mode as StockMode) ?? "manual",
-								auto_price:
-									(setts.data as Record<string, unknown>).auto_price === undefined
-										? true
-										: Boolean((setts.data as Record<string, unknown>).auto_price),
-							}
-						: { priority_channel: "amazon", sync_enabled: true, panic: false, stock_mode: "manual", auto_price: true };
-					state.pendingStock = {};
-					state.pendingPrice = {};
-					state.ready = true;
-				} catch (e) {
-					state.error = `${c().errorPrefix}${e instanceof Error ? e.message : String(e)}`;
-					state.ready = false;
-				}
-				state.loading = false;
-				render();
-			}
-
-			/* ---------- staged edits ---------- */
-			function setStockField(id: string, field: string, value: number) {
-				const v = state.variants.find((x) => x.id === id);
-				if (!v) return;
-				const next = int0(value);
-				(v as unknown as Record<string, number>)[field] = next;
-				if (field === "stock") v.available = Math.max(next - v.reserved - v.safety_stock, 0);
-				state.pendingStock[id] = { ...(state.pendingStock[id] ?? {}), [field]: next };
-				const input = document.querySelector<HTMLInputElement>(`input[data-val="${id}:${field}"]`);
-				if (input) input.value = String(next);
-				refreshTotals();
-				updateSaveBar();
-			}
-
-			function setPriceField(pid: string, field: string, value: number) {
-				const next = int0(value);
-				state.variants.filter((v) => v.product_id === pid).forEach((v) => {
-					(v as unknown as Record<string, number>)[field] = next;
-				});
-				state.pendingPrice[pid] = { ...(state.pendingPrice[pid] ?? {}), [field]: next };
-				updateSaveBar();
-			}
-
-			function refreshTotals() {
-				document.querySelectorAll<HTMLElement>("[data-total]").forEach((el) => {
-					const pid = el.dataset.total as string;
-					const t = groupTotals(pid);
-					const s = c();
-					el.textContent = t.auto
-						? s.common.pieces(t.stock)
-						: `${s.common.noon} ${t.noon} · ${s.common.amazon} ${t.amazon}`;
-				});
-				document.querySelectorAll<HTMLElement>("[data-mirror-noon]").forEach((el) => {
-					const v = state.variants.find((x) => x.id === el.dataset.mirrorNoon);
-					if (v) el.textContent = String(noonQty(v));
-				});
-				document.querySelectorAll<HTMLElement>("[data-mirror-amazon]").forEach((el) => {
-					const v = state.variants.find((x) => x.id === el.dataset.mirrorAmazon);
-					if (v) el.textContent = String(amazonQty(v));
-				});
-			}
-
-			function updateSaveBar() {
-				const bar = document.getElementById("savebar");
-				if (!bar) return;
-				const count = pendingCount();
-				if (count > 0 && savedTimer) {
-					clearTimeout(savedTimer);
-					savedTimer = null;
-					bar.classList.remove("savebar--done", "is-in", "is-out");
-					const act = bar.querySelector<HTMLElement>(".savebar__actions");
-					if (act) act.style.display = "";
-				}
-				bar.hidden = count === 0;
-				const txt = bar.querySelector<HTMLElement>(".savebar__text");
-				const s = c();
-				if (txt) txt.innerHTML = count === 1 ? s.save.one : s.save.many(count);
-				const save = bar.querySelector<HTMLButtonElement>('[data-act="save"]');
-				const discard = bar.querySelector<HTMLButtonElement>('[data-act="discard"]');
-				if (save) {
-					save.disabled = state.saving;
-					save.textContent = state.saving ? s.save.saving : s.save.all;
-				}
-				if (discard) {
-					discard.disabled = state.saving;
-					discard.textContent = s.save.discard;
-				}
-			}
-
-			function flashSaved() {
-				const bar = document.getElementById("savebar");
-				if (!bar) return;
-				if (savedTimer) clearTimeout(savedTimer);
-				const txt = bar.querySelector<HTMLElement>(".savebar__text");
-				const actions = bar.querySelector<HTMLElement>(".savebar__actions");
-				if (txt)
-					txt.innerHTML = `<span class="savebar__check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7" /></svg></span><span>${esc(c().save.done)}</span>`;
-				if (actions) actions.style.display = "none";
-				bar.hidden = false;
-				bar.classList.remove("is-out");
-				bar.classList.add("savebar--done");
-				bar.setAttribute("role", "status");
-				bar.setAttribute("aria-live", "polite");
-				void bar.offsetWidth;
-				bar.classList.add("is-in");
-				savedTimer = setTimeout(() => {
-					bar.classList.remove("is-in");
-					bar.classList.add("is-out");
-					savedTimer = setTimeout(() => {
-						bar.hidden = true;
-						bar.classList.remove("savebar--done", "is-out");
-						if (txt) txt.innerHTML = "";
-						if (actions) actions.style.display = "";
-					}, 320);
-				}, 1500);
-			}
-
-			function discardChanges() {
-				state.variants.forEach((v) => {
-					(["stock", "noon_qty", "amazon_qty", "price", "noon_price", "amazon_price"] as const).forEach((k) => {
-						(v as unknown as Record<string, number | null>)[k] = v._base[k] as number | null;
-					});
-					v.available = Math.max(v.stock - v.reserved - v.safety_stock, 0);
-				});
-				state.pendingStock = {};
-				state.pendingPrice = {};
-				render();
-			}
-
-			async function saveAll() {
-				if (!pendingCount() || state.saving) return;
-				if (state.demo || !supa) {
-					commitLocal();
-					flashSaved();
-					return;
-				}
-				state.saving = true;
-				updateSaveBar();
-				let ok = true;
-				try {
-					for (const [id, patch] of Object.entries(state.pendingStock)) {
-						const v = state.variants.find((x) => x.id === id);
-						if (!v) continue;
-						const { error } = await supa.from("variants").update(patch).eq("id", id);
-						if (error) throw error;
-						const deltaStock = patch.stock !== undefined ? patch.stock - Number(v._base.stock ?? 0) : 0;
-						const deltaNoon = patch.noon_qty !== undefined ? patch.noon_qty - Number(v._base.noon_qty ?? 0) : 0;
-						const deltaAmazon = patch.amazon_qty !== undefined ? patch.amazon_qty - Number(v._base.amazon_qty ?? 0) : 0;
-						const ledger: Array<Record<string, unknown>> = [];
-						if (deltaStock) ledger.push({ variant_id: id, delta: deltaStock, reason: "admin_set", actor: state.user?.id ?? null });
-						if (deltaNoon) ledger.push({ variant_id: id, delta: deltaNoon, reason: "admin_channel", channel_code: "noon", actor: state.user?.id ?? null });
-						if (deltaAmazon) ledger.push({ variant_id: id, delta: deltaAmazon, reason: "admin_channel", channel_code: "amazon", actor: state.user?.id ?? null });
-						if (ledger.length) void supa.from("inventory_ledger").insert(ledger).then(() => {});
-					}
-					for (const [pid, patch] of Object.entries(state.pendingPrice)) {
-						const { error } = await supa.from("variants").update(patch).eq("product_id", pid);
-						if (error) throw error;
-					}
-					commitLocal();
-				} catch (e) {
-					ok = false;
-					state.error = `${c().errorPrefix}${e instanceof Error ? e.message : String(e)}`;
-				}
-				state.saving = false;
-				render();
-				if (ok) flashSaved();
-			}
-
-			function commitLocal() {
-				state.variants.forEach((v) => {
-					v.available = Math.max(v.stock - v.reserved - v.safety_stock, 0);
-					v._base = {
-						stock: v.stock,
-						noon_qty: v.noon_qty,
-						amazon_qty: v.amazon_qty,
-						price: v.price,
-						noon_price: v.noon_price,
-						amazon_price: v.amazon_price,
-					};
-				});
-				state.pendingStock = {};
-				state.pendingPrice = {};
-				render();
-			}
-
-			/* ---------- settings ---------- */
-			async function saveSettings(patch: Partial<Settings>) {
-				if (!state.settings) return;
-				Object.assign(state.settings, patch);
-				render();
-				if (state.demo || !supa) return;
-				const { error } = await supa.from("settings").update(patch).eq("singleton", true);
-				if (error) state.error = `${c().errorPrefix}${error.message}`;
-			}
-
-			async function setStockMode(mode: StockMode) {
-				if (!state.settings || stockMode() === mode) return;
-				const leavingAuto = isAuto() && mode === "manual";
-				if (leavingAuto && !state.demo && supa) {
-					const { data } = await supa.from("channel_quantities").select("variant_id,noon_qty,amazon_qty");
-					const rows = (data ?? []) as Array<{ variant_id: string; noon_qty: number; amazon_qty: number }>;
-					for (const row of rows) {
-						await supa
-							.from("variants")
-							.update({ noon_qty: row.noon_qty, amazon_qty: row.amazon_qty })
-							.eq("id", row.variant_id);
-					}
-					state.variants.forEach((v) => {
-						const row = rows.find((r) => r.variant_id === v.id);
-						if (row) {
-							v.noon_qty = row.noon_qty;
-							v.amazon_qty = row.amazon_qty;
-							v._base.noon_qty = row.noon_qty;
-							v._base.amazon_qty = row.amazon_qty;
-						}
-					});
-				} else if (leavingAuto && state.demo) {
-					state.variants.forEach((v) => {
-						const m = autoQty(v.available, state.settings);
-						if (v.is_stock_owner) {
-							v.noon_qty = m.noon;
-							v.amazon_qty = m.amazon;
-							v._base.noon_qty = m.noon;
-							v._base.amazon_qty = m.amazon;
-						}
-					});
-				}
-				await saveSettings({ stock_mode: mode });
-			}
-
-			async function setAutoPrice(on: boolean) {
-				if (!state.settings || state.settings.auto_price === on) return;
-				if (!on && !state.demo && supa) {
-					for (const p of state.products) {
-						const price = state.variants.find((v) => v.product_id === p.id)?.price ?? null;
-						await supa.from("variants").update({ noon_price: price, amazon_price: price }).eq("product_id", p.id);
-					}
-					state.variants.forEach((v) => {
-						v.noon_price = v.price;
-						v.amazon_price = v.price;
-						v._base.noon_price = v.price;
-						v._base.amazon_price = v.price;
-					});
-				} else if (!on && state.demo) {
-					state.variants.forEach((v) => {
-						v.noon_price = v.price;
-						v.amazon_price = v.price;
-						v._base.noon_price = v.price;
-						v._base.amazon_price = v.price;
-					});
-				}
-				await saveSettings({ auto_price: on });
-			}
-
-			async function togglePanic() {
-				if (!state.settings) return;
-				const on = !state.settings.panic;
-				if (!state.demo && supa) {
-					const { error } = await supa.rpc("set_panic", { p_on: on });
-					if (error) {
-						state.error = `${c().errorPrefix}${error.message}`;
-						render();
-						return;
-					}
-				}
-				state.settings.panic = on;
-				render();
-			}
-
-			/* ---------- render ---------- */
-			function render() {
-				applyLang();
-				const root = document.getElementById("adm");
-				if (!root) return;
-				if (!CONFIGURED && !state.demo) {
-					root.innerHTML = viewNotConfigured();
-					return;
-				}
-				if (!state.user) {
-					root.innerHTML = viewLogin();
-					return;
-				}
-				if (state.error && !state.ready) {
-					root.innerHTML = viewError();
-					return;
-				}
-				root.innerHTML = viewApp();
-				updateSaveBar();
-			}
-
-			function logo(w: number) {
-				return `<img class="adm__mark" src="/logo.png" alt="GY Fashion" width="${w}" height="${w}" style="width:${w}px;height:${w}px" />`;
-			}
-
-			function viewNotConfigured() {
-				const s = c();
-				return `<div class="login"><div class="login__inner">
-					${logo(54)}
-					<h1>${esc(s.login.title)}</h1>
-					<p class="login__lead">${esc(s.setup.lead)}</p>
-					<div class="notice">
-						<code class="inline">supabase/schema.sql</code> → <code class="inline">.env</code>
-						<ol>
-							<li><code class="inline">PUBLIC_SUPABASE_URL</code></li>
-							<li><code class="inline">PUBLIC_SUPABASE_ANON_KEY</code></li>
-							<li>${esc(s.setup.step3)} <code class="inline">admin_users</code></li>
-						</ol>
-					</div>
-					<button class="btn btn--ghost btn--block" data-act="demo">${esc(s.setup.demo)}</button>
-				</div></div>`;
-			}
-
-			function viewError() {
-				const s = c();
-				return `<div class="login"><div class="login__inner">
-					${logo(54)}
-					<h1>${esc(s.login.title)}</h1>
-					<div class="alert alert--err">${esc(state.error)}</div>
-					<button class="btn btn--block" data-act="signout">${esc(s.nav.exit)}</button>
-				</div></div>`;
-			}
-
-			function viewLogin() {
-				const s = c();
-				return `<div class="login"><div class="login__inner">
-					${logo(54)}
-					<h1>${esc(s.login.title)}</h1>
-					<p class="login__lead">${esc(s.login.lead)}</p>
-					${state.notice ? `<div class="notice">${esc(state.notice)}</div>` : ""}
-					${state.error ? `<div class="alert alert--err">${esc(state.error)}</div>` : ""}
-					<form data-act="signin">
-						<label class="field">
-							<span class="field__label">${esc(s.login.email)}</span>
-							<input class="input" type="email" name="email" autocomplete="username" required />
-						</label>
-						<label class="field">
-							<span class="field__label">${esc(s.login.password)}</span>
-							<input class="input" type="password" name="password" autocomplete="current-password" required />
-						</label>
-						<button class="btn btn--block" type="submit">${esc(s.login.submit)}</button>
-					</form>
-				</div></div>`;
-			}
-
-			function viewApp() {
-				const s = c();
-				const tabs: Array<{ id: View; label: string; icon: string }> = [
-					{ id: "stock", label: s.tabs.stock, icon: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>' },
-					{ id: "prices", label: s.tabs.prices, icon: '<path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z"/><circle cx="8" cy="8" r="1.6"/>' },
-					{ id: "more", label: s.tabs.more, icon: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>' },
-				];
-				const body =
-					state.loading || !state.ready
-						? `<div class="skeleton">${state.lang === "ar" ? "جارٍ التحميل…" : "Loading…"}</div>`
-						: state.view === "stock"
-							? viewStock()
-							: state.view === "prices"
-								? viewPrices()
-								: viewMore();
-				return `<header class="adm__bar">
-					${logo(30)}
-					<p class="adm__title">${esc(s.nav.title)}</p>
-					<span class="adm__spacer"></span>
-					<button class="adm__lang" data-act="lang" aria-label="Language">${esc(s.nav.switch)}</button>
-					<button class="adm__out" data-act="signout">${esc(s.nav.exit)}</button>
-				</header>
-					${state.demo ? `<div class="adm__banner">${esc(s.demoBanner)}</div>` : ""}
-					<div class="adm__main">
-						<section class="adm__view" data-view="stock" ${state.view === "stock" ? "" : "hidden"}>${state.view === "stock" ? body : ""}</section>
-						<section class="adm__view" data-view="prices" ${state.view === "prices" ? "" : "hidden"}>${state.view === "prices" ? body : ""}</section>
-						<section class="adm__view" data-view="more" ${state.view === "more" ? "" : "hidden"}>${state.view === "more" ? body : ""}</section>
-					</div>
-					<div class="savebar" id="savebar" hidden>
-						<span class="savebar__text"></span>
-						<div class="savebar__actions">
-							<button class="btn btn--ghost btn--sm" data-act="discard">${esc(s.save.discard)}</button>
-							<button class="btn btn--sm" data-act="save">${esc(s.save.all)}</button>
-						</div>
-					</div>
-					<nav class="adm__tabs" role="tablist">
-						${tabs
-							.map(
-								(t) => `<button class="tab" role="tab" data-act="tab" data-view="${t.id}" aria-selected="${state.view === t.id}">
-									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${t.icon}</svg>
-									<span>${t.label}</span>
-								</button>`,
-							)
-							.join("")}
-					</nav>`;
-			}
-
-			function priorityRow() {
-				const s = c();
-				const p = state.settings?.priority_channel;
-				const mode = stockMode();
-				return `<div class="priority__row">
-					<span class="priority__label">${esc(mode === "split" ? s.stock.prioritySplit : s.stock.priority)}</span>
-					<div class="seg seg--sm" role="group">
-						<button class="seg__opt" data-act="priority" data-ch="amazon" aria-pressed="${p === "amazon"}">${esc(s.common.amazon)}</button>
-						<button class="seg__opt" data-act="priority" data-ch="noon" aria-pressed="${p === "noon"}">${esc(s.common.noon)}</button>
-					</div>
-				</div>`;
-			}
-
-			function autoPanel() {
-				const s = c();
-				const mode = stockMode();
-				return `<div class="priority">
-					${priorityRow()}
-					<div class="priority__row">
-						<span class="priority__label">${esc(s.stock.mode)}</span>
-						<div class="seg seg--sm" role="group">
-							<button class="seg__opt" data-act="stock-mode" data-mode="mirror" aria-pressed="${mode === "mirror"}">${esc(s.stock.mirror)}</button>
-							<button class="seg__opt" data-act="stock-mode" data-mode="split" aria-pressed="${mode === "split"}">${esc(s.stock.split)}</button>
-						</div>
-					</div>
-					<p class="priority__hint">${esc(mode === "split" ? s.stock.splitHint : s.stock.mirrorHint)}</p>
-				</div>`;
-			}
-
-			/* ---------- stock ---------- */
-			function viewStock() {
-				const s = c();
-				if (!state.products.length)
-					return `<p class="adm__lead">${esc(s.stock.empty)}</p>`;
-				const lead = stockMode() === "split" ? s.stock.leadSplit : stockMode() === "mirror" ? s.stock.leadMirror : s.stock.leadManual;
-				return `<p class="adm__lead">${esc(lead)}</p>
-					${isAuto() ? autoPanel() : ""}
-					${state.products.map(stockGroup).join("")}`;
-			}
-
-			function stockGroup(p: Product) {
-				const s = c();
-				const vs = variantsOf(p.id);
-				const t = groupTotals(p.id);
-				return `<section class="group">
-					<header class="group__head">
-						<span class="group__dot" style="background:${esc(vs[0]?.colour_hex ?? "#151412")}"></span>
-						<p class="group__name">${esc(state.lang === "ar" ? p.name_ar : p.name_en)}</p>
-						<span class="group__total" data-total="${p.id}">${
-							t.auto ? s.common.pieces(t.stock) : `${s.common.noon} ${t.noon} · ${s.common.amazon} ${t.amazon}`
-						}</span>
-					</header>
-					<div>${vs.map(stockRow).join("")}</div>
-				</section>`;
-			}
-
-			function stockRow(v: Variant) {
-				const s = c();
-				if (!v.is_stock_owner) {
-					return `<div class="srow srow--shared">
-						<span class="srow__size">${esc(v.size)}</span>
-						<p class="srow__shared">${esc(s.stock.follows(v.stock_group ?? "—"))}</p>
-					</div>`;
-				}
-				if (isAuto()) {
-					const m = autoQty(v.available, state.settings);
-					return `<div class="srow">
-						<span class="srow__size">${esc(v.size)}</span>
-						<div class="srow__body">
-							<span class="step" dir="ltr">
-								${stepBtn(v.id, "stock", -1)}
-								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.stock}" data-val="${v.id}:stock" data-field="stock" data-id="${v.id}" aria-label="${esc(v.sku)}" />
-								${stepBtn(v.id, "stock", 1)}
-							</span>
-							<div class="mirror">
-								<span class="mirror__item mirror__item--noon">${esc(s.common.noon)} <b data-mirror-noon="${v.id}">${m.noon}</b></span>
-								<span class="mirror__item mirror__item--amazon">${esc(s.common.amazon)} <b data-mirror-amazon="${v.id}">${m.amazon}</b></span>
-							</div>
-						</div>
-					</div>`;
-				}
-				return `<div class="srow">
-					<span class="srow__size">${esc(v.size)}</span>
-					<div class="chan-grid">
-						<div class="chan-cell">
-							<span class="chan-cell__label chan-cell__label--noon">${esc(s.common.noon)}</span>
-							<span class="step" dir="ltr">
-								${stepBtn(v.id, "noon_qty", -1)}
-								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.noon_qty ?? 0}" data-val="${v.id}:noon_qty" data-field="noon_qty" data-id="${v.id}" aria-label="${esc(v.sku)} noon" />
-								${stepBtn(v.id, "noon_qty", 1)}
-							</span>
-						</div>
-						<div class="chan-cell">
-							<span class="chan-cell__label chan-cell__label--amazon">${esc(s.common.amazon)}</span>
-							<span class="step" dir="ltr">
-								${stepBtn(v.id, "amazon_qty", -1)}
-								<input class="step__val" type="number" min="0" inputmode="numeric" value="${v.amazon_qty ?? 0}" data-val="${v.id}:amazon_qty" data-field="amazon_qty" data-id="${v.id}" aria-label="${esc(v.sku)} amazon" />
-								${stepBtn(v.id, "amazon_qty", 1)}
-							</span>
-						</div>
-					</div>
-				</div>`;
-			}
-
-			function stepBtn(id: string, field: string, dir: number) {
-				const act = dir < 0 ? "dec" : "inc";
-				return `<button class="step__btn" data-act="${act}" data-id="${id}" data-field="${field}" aria-label="${dir < 0 ? "−" : "+"}">${dir < 0 ? "−" : "+"}</button>`;
-			}
-
-			/* ---------- prices ---------- */
-			function viewPrices() {
-				const s = c();
-				if (!state.products.length) return `<p class="adm__lead">${esc(s.prices.empty)}</p>`;
-				const lead = autoPrice() ? s.prices.leadAuto : s.prices.leadManual;
-				return `<p class="adm__lead">${esc(lead)}</p>${state.products.map(priceRow).join("")}`;
-			}
-
-			function priceRow(p: Product) {
-				const s = c();
-				const img = imageOf(p.id);
-				const cur = `<span class="pfield__cur">${esc(s.common.currency)}</span>`;
-				const fields = autoPrice()
-					? `<label class="pfield"><span class="pfield__label">${esc(s.prices.both)}</span><span class="pfield__wrap"><input class="pfield__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id, "price")}" data-role="price" data-field="price" data-id="${p.id}" aria-label="${esc(p.name_ar)}" dir="ltr" />${cur}</span></label>`
-					: `<div class="chan-grid">
-						<div class="chan-cell">
-							<span class="chan-cell__label chan-cell__label--noon">${esc(s.common.noon)}</span>
-							<span class="pfield__wrap"><input class="pfield__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id, "noon_price")}" data-role="price" data-field="noon_price" data-id="${p.id}" aria-label="${esc(p.name_ar)} noon" dir="ltr" />${cur}</span>
-						</div>
-						<div class="chan-cell">
-							<span class="chan-cell__label chan-cell__label--amazon">${esc(s.common.amazon)}</span>
-							<span class="pfield__wrap"><input class="pfield__input" type="number" min="0" inputmode="numeric" value="${priceOf(p.id, "amazon_price")}" data-role="price" data-field="amazon_price" data-id="${p.id}" aria-label="${esc(p.name_ar)} amazon" dir="ltr" />${cur}</span>
-						</div>
-					</div>`;
-				return `<div class="price-row">
-					${img ? `<img class="price-row__thumb" src="${esc(img)}" alt="" />` : `<span class="price-row__thumb"></span>`}
-					<p class="price-row__name">${esc(state.lang === "ar" ? p.name_ar : p.name_en)}</p>
-					${fields}
-				</div>`;
-			}
-
-			/* ---------- more ---------- */
-			function viewMore() {
-				const s = c();
-				const st = state.settings;
-				return `<p class="adm__lead">${esc(s.more.lead)}</p>
-					${
-						st
-							? `<div class="card">
-						<div class="card__head"><h2 class="card__title">${esc(s.more.stockMode)}</h2></div>
-						<div class="seg seg--wide" role="group">
-							<button class="seg__opt" data-act="stock-mode" data-mode="manual" aria-pressed="${st.stock_mode === "manual"}">${esc(s.more.manual)}</button>
-							<button class="seg__opt" data-act="stock-mode" data-mode="mirror" aria-pressed="${st.stock_mode === "mirror"}">${esc(s.more.mirror)}</button>
-							<button class="seg__opt" data-act="stock-mode" data-mode="split" aria-pressed="${st.stock_mode === "split"}">${esc(s.more.split)}</button>
-						</div>
-						<p class="card__note">${esc(st.stock_mode === "split" ? s.more.splitHint : st.stock_mode === "mirror" ? s.more.mirrorHint : s.more.manualHint)}</p>
-						${st.stock_mode !== "manual" ? `<div class="mode-priority">${priorityRow()}</div>` : ""}
-					</div>
-					<div class="card">
-						<div class="switch">
-							<div class="switch__text"><p class="switch__title">${esc(s.more.onePrice)}</p><p class="switch__hint">${esc(st.auto_price ? s.more.onePriceOn : s.more.onePriceOff)}</p></div>
-							<button class="toggle" data-act="auto-price" aria-pressed="${st.auto_price}"></button>
-						</div>
-						<div class="switch">
-							<div class="switch__text"><p class="switch__title">${esc(s.more.sync)}</p><p class="switch__hint">${esc(s.more.syncHint)}</p></div>
-							<button class="toggle" data-act="sync" aria-pressed="${st.sync_enabled}"></button>
-						</div>
-					</div>
-					<div class="card">
-						<div class="card__head"><h2 class="card__title">${esc(s.more.panic)}</h2></div>
-						<p class="card__note">${esc(s.more.panicHint)}</p>
-						<button class="hold ${st.panic ? "is-on" : ""}" data-act="panic-hold" aria-pressed="${st.panic}">
-							<span class="hold__fill" aria-hidden="true"></span>
-							<span class="hold__label">${esc(st.panic ? s.more.panicOn : s.more.panic)}</span>
-							<span class="hold__hint">${esc(s.more.hold)}</span>
-						</button>
-					</div>`
-							: ""
-					}
-					<div class="card">
-						<div class="card__head"><h2 class="card__title">${esc(s.more.manage)}</h2></div>
-						<div class="linkbtns">
-							<a class="market market--amazon" href="${AMAZON_SELLER}" target="_blank" rel="noopener">
-								<span class="market__icon">${ICON.amazon}</span>
-								<span class="market__name">${esc(s.common.amazon)}</span>
-								<span class="market__meta">${esc(s.more.seller)}</span>
-								<span class="market__go" aria-hidden="true">↗</span>
-							</a>
-							<a class="market market--noon" href="${NOON_SELLER}" target="_blank" rel="noopener">
-								<span class="market__icon">${ICON.noon}</span>
-								<span class="market__name">${esc(s.common.noon)}</span>
-								<span class="market__meta">Seller Lab</span>
-								<span class="market__go" aria-hidden="true">↗</span>
-							</a>
-						</div>
-						<p class="card__note">${esc(s.more.manageNote)}</p>
-					</div>
-					<button class="btn btn--ghost btn--block" data-act="signout">${esc(s.more.signout)}</button>`;
-			}
-
-			/* ---------- events ---------- */
-			document.addEventListener("click", (ev) => {
-				const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
-				if (!el) return;
-				const act = el.dataset.act;
-				if (act === "lang") {
-					state.lang = state.lang === "ar" ? "en" : "ar";
-					render();
-					return;
-				}
-				if (act === "tab") {
-					state.view = el.dataset.view as View;
-					state.notice = "";
-					render();
-					return;
-				}
-				if (act === "inc" || act === "dec") {
-					const id = el.dataset.id as string;
-					const field = el.dataset.field as string;
-					const v = state.variants.find((x) => x.id === id);
-					if (v) setStockField(id, field, Number((v as unknown as Record<string, number>)[field] ?? 0) + (act === "inc" ? 1 : -1));
-					return;
-				}
-				if (act === "save") {
-					void saveAll();
-					return;
-				}
-				if (act === "discard") {
-					discardChanges();
-					return;
-				}
-				if (act === "stock-mode") {
-					const mode = el.dataset.mode as StockMode | undefined;
-					if (mode) void setStockMode(mode);
-					return;
-				}
-				if (act === "auto-price") {
-					void setAutoPrice(!state.settings?.auto_price);
-					return;
-				}
-				if (act === "priority") {
-					void saveSettings({ priority_channel: el.dataset.ch as "noon" | "amazon" });
-					return;
-				}
-				if (act === "sync") {
-					void saveSettings({ sync_enabled: !state.settings?.sync_enabled });
-					return;
-				}
-				if (act === "demo") {
-					state.demo = true;
-					state.user = { id: "demo", email: "demo@gy" };
-					state.ready = false;
-					demoData();
-					state.ready = true;
-					render();
-					return;
-				}
-				if (act === "signout") {
-					void signOut();
-				}
+			document.querySelector("[data-lang]")?.addEventListener("click", () => {
+				lang = lang === "ar" ? "en" : "ar";
+				apply();
 			});
-
-			document.addEventListener("change", (ev) => {
-				const el = ev.target as HTMLElement;
-				if (el.dataset?.role === "price") {
-					setPriceField(el.dataset.id as string, el.dataset.field as string, Number((el as HTMLInputElement).value));
-					return;
-				}
-				if (el.classList?.contains("step__val") && el.dataset?.field && el.dataset?.id) {
-					setStockField(el.dataset.id, el.dataset.field, Number((el as HTMLInputElement).value));
-				}
-			});
-
-			document.addEventListener("submit", (ev) => {
-				const form = ev.target as HTMLFormElement;
-				if (form.dataset.act !== "signin") return;
-				ev.preventDefault();
-				const fd = new FormData(form);
-				void signIn(String(fd.get("email") ?? ""), String(fd.get("password") ?? ""));
-			});
-
-			/* ---------- panic hold ---------- */
-			let holding: { el: HTMLElement; start: number; timer: number } | null = null;
-
-			function startHold(el: HTMLElement) {
-				if (holding || !state.settings) return;
-				el.style.setProperty("--p", "0");
-				holding = {
-					el,
-					start: performance.now(),
-					timer: window.setInterval(() => {
-						if (!holding) return;
-						const p = Math.min(1, (performance.now() - holding.start) / HOLD_MS);
-						holding.el.style.setProperty("--p", String(p));
-						if (p >= 1) {
-							const done = holding.el;
-							endHold();
-							void togglePanic();
-							done.style.setProperty("--p", "0");
-						}
-					}, 50),
-				};
-			}
-
-			function endHold() {
-				if (!holding) return;
-				clearInterval(holding.timer);
-				holding.el.style.setProperty("--p", "0");
-				holding.el.classList.remove("is-holding");
-				holding = null;
-			}
-
-			document.addEventListener("pointerdown", (ev) => {
-				const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act="panic-hold"]');
-				if (!el) return;
-				ev.preventDefault();
-				el.classList.add("is-holding");
-				startHold(el);
-			});
-			document.addEventListener("pointerup", endHold);
-			document.addEventListener("pointercancel", endHold);
-			window.addEventListener("blur", endHold);
-			document.addEventListener("keydown", (ev) => {
-				if (ev.key !== " " && ev.key !== "Enter") return;
-				const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act="panic-hold"]');
-				if (!el || ev.repeat) return;
-				ev.preventDefault();
-				el.classList.add("is-holding");
-				startHold(el);
-			});
-			document.addEventListener("keyup", (ev) => {
-				if (ev.key === " " || ev.key === "Enter") endHold();
-			});
-
-			/* ---------- auth ---------- */
-			async function signIn(email: string, password: string) {
-				if (!supa) return;
-				state.error = "";
-				state.notice = "";
-				render();
-				const { data, error } = await supa.auth.signInWithPassword({ email, password });
-				if (error) {
-					state.error = error.message === "Invalid login credentials" ? c().login.bad : error.message;
-					render();
-					return;
-				}
-				if (!data.session) {
-					state.notice = c().login.confirm;
-					render();
-					return;
-				}
-				state.user = { id: data.user.id, email: data.user.email ?? null };
-				await load();
-			}
-
-			async function signOut() {
-				if (supa && !state.demo) await supa.auth.signOut();
-				state.user = null;
-				state.demo = false;
-				state.ready = false;
-				state.products = [];
-				state.variants = [];
-				state.images = [];
-				state.pendingStock = {};
-				state.pendingPrice = {};
-				state.error = "";
-				state.notice = "";
-				render();
-			}
-
-			async function boot() {
-				applyLang();
-				if (!CONFIGURED) {
-					render();
-					return;
-				}
-				supa = createClient(URL_ as string, KEY_ as string);
-				const { data } = await supa.auth.getSession();
-				if (data.session) {
-					state.user = { id: data.session.user.id, email: data.session.user.email ?? null };
-					await load();
-				} else {
-					render();
-				}
-				supa.auth.onAuthStateChange((event) => {
-					if (event === "SIGNED_OUT") {
-						state.user = null;
-						state.ready = false;
-						render();
-					}
-				});
-			}
-
-			void boot();
+			apply();
 		</script>
 	</body>
 </html>

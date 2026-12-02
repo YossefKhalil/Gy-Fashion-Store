@@ -22,8 +22,8 @@ noon/Amazon listings.
 - Newsletter section: 10% code `GY10`, optional Supabase signup, WhatsApp handoff
 - Footer with shop, marketplace and contact links
 - 13 static pages, mobile-first, reduced-motion support, no-JS hero fallback
-- Admin at `/admin` (stock + price only), Arabic RTL and mobile-first: every size
-  on one page, one price per product, the rest managed on noon/Amazon
+- Admin at `/admin` is currently a **professional “coming soon” placeholder** —
+  the stock/price PIM and the marketplace sync are deferred (tracked in the repo issues)
 - Cloudflare Worker scaffold for the noon/Amazon sync (`worker/`)
 - Supabase schema for products, variants, shared stock pools, channel mappings,
   inventory ledger, order notifications, sync jobs, subscribers and audit log
@@ -51,8 +51,9 @@ Open <http://127.0.0.1:4321>. Build with `npm run build`; output goes to `dist/`
 - Product cutouts: `public/products/puffer-*.webp`
 - Logo: `public/logo.png` (use this exact file, never redraw it)
 
-The WhatsApp number is still a placeholder (`201000000000`). Replace it with the
-real WhatsApp Business number before launch.
+The WhatsApp number comes from `PUBLIC_WHATSAPP_NUMBER` (digits only, no `+`) —
+set it in `.env` and in the Cloudflare Pages environment. If it is not set, the
+WhatsApp links are not rendered.
 
 ## Supabase setup
 
@@ -76,22 +77,16 @@ the browser or the Astro env.
 
 ## Admin (`/admin`)
 
-A static page plus Supabase Auth. Every read and write is enforced by row level
-security (`public.is_admin()`); the page only renders a login until a session
-exists. The first thing to open after deploying.
+The full admin (stock + price PIM) is **deferred**. For now `/admin` serves a
+professional **“coming soon”** placeholder (`src/pages/admin/index.astro`,
+Arabic-first with an EN toggle). It states that the dashboard is in progress and
+links to the noon Seller Lab / Amazon Seller Central panels and back to the
+store. It is `noindex` and does not touch Supabase.
 
-- **المخزون (stock):** every product's sizes on one page, `−` / `+` steppers,
-  green/red availability, the noon/Amazon mirror, debounced auto-save and an
-  inventory-ledger row per change.
-- **الأسعار (prices):** one price per product, applied to all sizes and both
-  channels.
-- **المزيد (more):** buttons to manage titles, descriptions, images and listing
-  status on Amazon Seller Central and noon Seller Lab, plus the priority /
-  sync / panic policy.
-
-Without `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` it shows the setup
-steps and a demo preview. Create the admin user and add its UUID to
-`admin_users` — see [`supabase/README.md`](./supabase/README.md).
+The previous PIM (per-platform stock, one price, mirror/split stock modes, the
+hold-to-confirm panic stop) and the noon/Amazon sync are tracked as a later
+update in the repository issues. The Supabase schema and the Cloudflare Worker
+scaffold stay in the repo, ready to reconnect.
 
 ## Sync model (API-based)
 
@@ -116,9 +111,11 @@ the initial catalogue. Existing listings are mapped by `external_sku` /
 
 ## Next milestones
 
-1. Create the Supabase project, run the schema + seed, add the admin user.
-2. Replace the placeholder WhatsApp number with the real business number.
-3. Wire the Worker secrets and test one SKU end to end.
+1. Replace the placeholder WhatsApp number with the real business number (set
+   `PUBLIC_WHATSAPP_NUMBER` in `.env` and in Cloudflare Pages).
+2. When ready, restore the admin PIM and the marketplace sync (see the tracking
+   issue): run the Supabase schema, add the admin user, reconnect the page.
+3. Wire the Worker secrets (**noon first** — no fee) and test one SKU end to end.
 4. Order notifications: admin feed + WhatsApp contact; optional WhatsApp Cloud API.
 5. Mirror watchdog and reconciliation.
 
