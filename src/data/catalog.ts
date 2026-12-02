@@ -83,7 +83,7 @@ export const colorways: Colorway[] = [
 		alt: { ar: "جاكيت أطفالي شتوي باللون الكحلي", en: "Kids' winter jacket in navy" },
 		price: 500,
 		amazonUrl: "https://www.amazon.eg/-/en/dp/B0BPJPKR2T/",
-		noonUrl: "https://www.noon.com/egypt-en/null/Z7720AE02392048BCA2BDZ/p/",
+		noonUrl: "https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/Z7720AE02392048BCA2BDZ/p/",
 	},
 	{
 		id: "navy-red",
@@ -99,7 +99,7 @@ export const colorways: Colorway[] = [
 		},
 		price: 500,
 		amazonUrl: "https://www.amazon.eg/-/en/dp/B0BPJPKR2T/",
-		noonUrl: "https://www.noon.com/egypt-en/null/Z7720AE02392048BCA2BDZ/p/",
+		noonUrl: "https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/Z7720AE02392048BCA2BDZ/p/",
 	},
 ];
 

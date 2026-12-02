@@ -115,7 +115,7 @@ join (values
   ('orange', 'ZE19A32E179C3F92B2891Z', 'https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/ZE19A32E179C3F92B2891Z/p/'),
   ('red',    'ZF797474323DC1DD58E7EZ', 'https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/ZF797474323DC1DD58E7EZ/p/'),
   ('pink',   'ZDAC5E1A01F82F0C0202BZ', 'https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/ZDAC5E1A01F82F0C0202BZ/p/'),
-  ('navy',   'Z7720AE02392048BCA2BDZ', 'https://www.noon.com/egypt-en/null/Z7720AE02392048BCA2BDZ/p/')
+  ('navy',   'Z7720AE02392048BCA2BDZ', 'https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/Z7720AE02392048BCA2BDZ/p/')
 ) as m(slug, code, url) on m.slug = p.slug
 where v.is_stock_owner
 on conflict (variant_id, channel_code) do nothing;
