@@ -199,8 +199,12 @@ const channels = [
 			const colour = boards[0].dataset.colour ?? "";
 			const query = `select=size,noon_status,amazon_status&colour_en=eq.${encodeURIComponent(colour)}`;
 
+			const stockHeaders: Record<string, string> = { apikey: supabaseKey };
+			// Legacy anon keys are JWTs; publishable keys (sb_publishable_…) go on apikey only.
+			if (supabaseKey.startsWith("eyJ")) stockHeaders.Authorization = `Bearer ${supabaseKey}`;
+
 			fetch(`${supabaseUrl}/rest/v1/public_channel_stock?${query}`, {
-				headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
+				headers: stockHeaders,
 			})
 				.then((response) => (response.ok ? response.json() : []))
 				.then((rows: Array<Record<string, string>>) => {
