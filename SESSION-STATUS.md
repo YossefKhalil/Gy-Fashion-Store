@@ -175,6 +175,15 @@ Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-vie
 - **Worker**: `resolveTarget` now uses `noon_price` / `amazon_price` when present.
 - **Verified in demo mode (mobile 390)**: manual two-stepper layout, group totals `نون 4 · أمازون 2`, staged bar appears (`1 تغيير`), prices show one field (`السعر (القناتان)`), auto switch → one stepper + mirror chips (`6 قطعة`), hold progress and panic toggle.
 
+### 7-5. Admin UI pass — folded platform tabs, priority switch, language switch, accent market buttons (2026-12-02)
+
+- **Folded platform header**: `.chan-cell__label` is now a **compact tab folded out of the input box** — `border-bottom: 0`, `margin-bottom: -1px`, `border-radius 9px 9px 0 0`, and the field below squares its `border-start-start-radius` to 0 so the label and box read as one folded unit. noon tab is filled `#feee00` (border `#e0d200`), Amazon `#ff9900` (border `#e68a00`), both with `#111` ink. Applied to both the stock steppers and the per-platform price fields (`.price-row` now spans `.chan-grid` full width too).
+- **Priority platform switch** (`.priority`, `.seg--sm`): shown **only when `auto_stock` is on**, at the top of the Stock view — a label (`الأولوية عند قطعة واحدة`) plus an Amazon / noon segmented control writing `settings.priority_channel`. Reuses the existing `saveSettings({ priority_channel })` path.
+- **Language switch in the admin navbar** (`.adm__lang`, `[data-act="lang"]`): pill in the app bar; **admin defaults to Arabic**; tapping toggles AR ⇄ EN, flipping `<html dir>` and re-rendering all copy from a single `COPY` table (`ar` / `en`) via `applyLang()`. Button label shows the *other* language (`EN` while in Arabic, `ع` while in English).
+- **Marketplace links restyled as accent-filled buttons** (`.market`, `.market--amazon` / `.market--noon`): full-width 56px rows filled with the platform accent (`#ff9900` / `#feee00`), each with the platform **brand icon** (`ICON.amazon` / `ICON.noon` inline SVG), the platform name, a muted meta label (`لوحة البائع` / `Seller Lab`) and a trailing `↗`. Replaces the old white `.linkbtn` rows with small brand chips.
+- **Also fixed**: the signed-out error screen's button now says `خروج` (was reusing the login `submit` label).
+- **Verified in demo mode (mobile 390)**: AR default (`dir="rtl"`), noon tab yellow with squared field corner (`border-start-start-radius: 0`), prices view 2 labelled tabs, market buttons filled with both icons present, auto stock → priority switch renders with `أمازون` pressed, language switch → `dir="ltr"`, `Admin` / `Stock / Prices / More`. `npm run build` passes 13 pages.
+
 ---
 
 ## 7A. Supabase backend foundation (added 2026-12-02)

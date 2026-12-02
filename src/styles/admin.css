@@ -83,6 +83,18 @@ body {
 	font-size: 13px;
 	cursor: pointer;
 }
+.adm__lang {
+	min-height: 36px;
+	padding: 0 12px;
+	border: 1px solid var(--adm-line);
+	border-radius: 999px;
+	background: #fff;
+	color: var(--adm-ink);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
 
 /* ---------- layout ---------- */
 .adm__main {
@@ -221,23 +233,38 @@ body {
 .chan-cell {
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
+	gap: 0;
 	min-width: 0;
 }
 .chan-cell__label {
 	align-self: flex-start;
+	position: relative;
+	z-index: 1;
 	font-size: 12px;
 	font-weight: 600;
-	padding: 2px 9px;
-	border-radius: 7px;
+	line-height: 1;
+	padding: 5px 12px 6px;
+	margin-bottom: -1px;
+	border: 1px solid;
+	border-bottom: 0;
+	border-radius: 9px 9px 0 0;
+	background: #fff;
 }
 .chan-cell__label--noon {
-	background: var(--adm-noon-bg);
-	color: var(--adm-noon-fg);
+	background: #feee00;
+	border-color: #e0d200;
+	color: #111;
 }
 .chan-cell__label--amazon {
-	background: var(--adm-amazon-bg);
-	color: var(--adm-amazon-fg);
+	background: #ff9900;
+	border-color: #e68a00;
+	color: #111;
+}
+.chan-cell .step {
+	border-start-start-radius: 0;
+}
+.chan-cell .pfield__input {
+	border-start-start-radius: 0;
 }
 
 /* ---------- stepper ---------- */
@@ -392,7 +419,8 @@ body {
 	margin: 0;
 }
 .price-row > .pfield,
-.price-row > .pfields {
+.price-row > .pfields,
+.price-row > .chan-grid {
 	grid-column: 1 / -1;
 }
 .pfields {
@@ -497,46 +525,55 @@ body {
 	cursor: progress;
 }
 
-/* ---------- links to marketplaces ---------- */
+/* ---------- marketplace buttons ---------- */
 .linkbtns {
 	display: grid;
 	gap: 10px;
 	margin-top: 12px;
 }
-.linkbtn {
+.market {
 	display: flex;
 	align-items: center;
 	gap: 10px;
 	min-height: 56px;
-	padding: 0 14px;
-	border: 1px solid var(--adm-line);
+	padding: 0 16px;
 	border-radius: 12px;
-	background: #fff;
 	text-decoration: none;
-	color: var(--adm-ink);
-}
-.linkbtn__brand {
-	font-size: 14px;
+	color: #111;
 	font-weight: 600;
-	padding: 4px 12px;
-	border-radius: 8px;
-	flex: none;
+	-webkit-tap-highlight-color: transparent;
 }
-.linkbtn__brand--amazon {
+.market--amazon {
 	background: #ff9900;
-	color: #111;
 }
-.linkbtn__brand--noon {
+.market--noon {
 	background: #feee00;
-	color: #111;
 }
-.linkbtn__text {
-	font-size: 14px;
-	color: var(--adm-muted);
+.market:hover {
+	filter: brightness(0.96);
 }
-.linkbtn__go {
+.market__icon {
+	width: 22px;
+	height: 22px;
+	flex: none;
+	display: grid;
+	place-items: center;
+}
+.market__icon svg {
+	width: 22px;
+	height: 22px;
+}
+.market__name {
+	font-size: 15px;
+}
+.market__meta {
+	font-size: 13px;
+	font-weight: 500;
+	opacity: 0.68;
+}
+.market__go {
 	margin-inline-start: auto;
-	color: var(--adm-muted);
+	opacity: 0.7;
 }
 
 /* ---------- form controls ---------- */
@@ -613,6 +650,27 @@ body {
 	display: flex;
 	width: 100%;
 	margin-top: 12px;
+}
+.seg--sm .seg__opt {
+	padding: 7px 14px;
+	font-size: 13px;
+}
+.priority {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	background: var(--adm-panel);
+	border: 1px solid var(--adm-line);
+	border-radius: 12px;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+	box-shadow: var(--adm-shadow);
+}
+.priority__label {
+	font-size: 13px;
+	color: var(--adm-muted);
 }
 .seg__opt {
 	border: 0;
