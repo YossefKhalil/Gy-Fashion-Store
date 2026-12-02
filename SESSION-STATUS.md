@@ -96,7 +96,7 @@ Reference: Nike SB Dunk 15 Years Awwwards product-transition microsite. Full-vie
 
 ## 7. Current code state (hero + storefront built; mobile and desktop reviewed)
 
-- Git repo initialized; **all redesign changes are uncommitted**. Only an initial commit exists.
+- **Committed and pushed** to `https://github.com/YossefKhalil/Gy-Fashion-Store` on `main` (baseline commit `a5ae87b`, 2026-12-02). Working tree was clean before this status note.
 - `package.json`: `astro ^7.4.13`, `gsap ^3.15.1`, `lenis ^1.3.30`. Node `>=22.23.4`.
 - **`src/data/catalog.ts`** — `site` (WhatsApp placeholder `201000000000`, `github` repo URL), `ColorId`, five `colorways`, `imageDims`, `productHref(id, lang)`, `product` (`line` AR `"جاكيت أطفالي شتوي"` / EN `"Kids' Winter Jacket"`, `drop` both `"GY FASHION"`, `price: 500`), `sizes` 1–4, AR/EN `copy` blocks: `nav/meta/more/swipe/stage/drawer`, plus `shop`, `subscribe`, `footer`, `productPage`. No Cairo.
   - Copy uses **Amazon** only (no “Amazon Egypt”); Arabic uses **نون**, English keeps **noon**.
@@ -191,7 +191,7 @@ npm run build
 git status --short
 ```
 
-Current dev server: running at `http://127.0.0.1:4321` (PID 6612). Use `astro dev stop` or kill that PID if needed. Preview harness is deleted; browser tab `tab_c42d07b1-c479-472f-b0e5-b7d7e98d0404` is the live AR tab (1296×849).
+Current dev server: running at `http://127.0.0.1:4321` (PID 12384). Use `astro dev stop` or kill that PID if needed. The temporary QA iframe harness was deleted; browser tab `tab_c42d07b1-c479-472f-b0e5-b7d7e98d0404` is the live AR tab (1296×849).
 
 Schema validation (temporary, outside the repo): `C:\Users\Admin\AppData\Local\Temp\opencode\gy-schema-check\check.mjs` runs `supabase/schema.sql` in PGlite and asserts the mirror cases + shared stock + anon subscriber insert. The mock Supabase is `mock-supabase.mjs` in the same folder (port 54321).
 
