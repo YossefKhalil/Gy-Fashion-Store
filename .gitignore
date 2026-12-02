@@ -31,3 +31,11 @@ worker/.dev.vars.*
 
 # local research scratch
 .tmp/
+
+# live stock output (generated; published to the `data` branch by CI)
+public/live-stock.json
+live-stock.json
+
+# local noon credentials (never commit)
+.noon-credentials.json
+*.noon.json

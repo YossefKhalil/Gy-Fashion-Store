@@ -65,7 +65,7 @@ const channels = [
 			{product.line[lang]}{" "}
 			<span class="product__title-colour">{colorway.name[lang]}</span>
 		</h1>
-		<p class="product__price">{priceLabel}</p>
+		<p class="product__price" data-live-price>{priceLabel}</p>
 		<p class="product__price-note">{t.productPage.priceNote}</p>
 		<p class="product__note product__note--price">{t.drawer.cod}</p>
 		<p class="product__desc">{t.productPage.description}</p>
@@ -93,6 +93,7 @@ const channels = [
 						class="buyunit__stock"
 						href="#sizes"
 						data-stock-panel={channel.key}
+						data-colour-id={colorway.id}
 						data-colour={colorway.name.en}
 						data-size-label={t.productPage.sizeLabel}
 						data-in-label={t.productPage.inStock}
@@ -194,37 +195,61 @@ const channels = [
 
 		boards.forEach(labelFor);
 
-		const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL;
-		const supabaseKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+		// Live stock + price come from a public JSON produced by a scheduled
+		// GitHub Action (scripts/noon-live-stock.mjs) and published to the
+		// `data` branch. No secret reaches the browser; the JSON carries only
+		// public price/availability. If it is missing, catalogue defaults stay.
+		const colourId = boards[0].dataset.colourId ?? "";
+		const isAr = document.documentElement.lang !== "en";
+		const priceEl = document.querySelector<HTMLElement>("[data-live-price]");
 
-		if (supabaseUrl && supabaseKey) {
-			const colour = boards[0].dataset.colour ?? "";
-			const query = `select=size,noon_status,amazon_status&colour_en=eq.${encodeURIComponent(colour)}`;
+		const sources = [
+			"/live-stock.json",
+			"https://raw.githubusercontent.com/YossefKhalil/Gy-Fashion-Store/data/live-stock.json",
+			"https://cdn.jsdelivr.net/gh/YossefKhalil/Gy-Fashion-Store@data/live-stock.json",
+		];
 
-			const stockHeaders: Record<string, string> = { apikey: supabaseKey };
-			// Legacy anon keys are JWTs; publishable keys (sb_publishable_…) go on apikey only.
-			if (supabaseKey.startsWith("eyJ")) stockHeaders.Authorization = `Bearer ${supabaseKey}`;
+		type LiveSizes = Record<string, string>;
+		type LiveEntry = {
+			price?: number | null;
+			noon?: { sizes?: LiveSizes };
+			amazon?: { sizes?: LiveSizes };
+		};
 
-			fetch(`${supabaseUrl}/rest/v1/public_channel_stock?${query}`, {
-				headers: stockHeaders,
-			})
-				.then((response) => (response.ok ? response.json() : []))
-				.then((rows: Array<Record<string, string>>) => {
-					if (!Array.isArray(rows)) return;
-					boards.forEach((board) => {
-						const field = board.dataset.stockPanel === "amazon" ? "amazon_status" : "noon_status";
-						board.querySelectorAll<HTMLElement>(".buyunit__cell").forEach((cell) => {
-							const row = rows.find((item) => String(item.size) === cell.dataset.size);
-							if (!row) return;
-							cell.dataset.state =
-								row[field] === "in_stock" ? "in" : row[field] === "low_stock" ? "low" : "out";
-						});
-						labelFor(board);
-					});
-				})
-				.catch(() => {
-					/* keep the catalogue defaults if the live check fails */
+		const applyLive = (data: { products?: Record<string, LiveEntry> }) => {
+			const entry = data?.products?.[colourId];
+			if (!entry) return;
+
+			boards.forEach((board) => {
+				const channel = board.dataset.stockPanel === "amazon" ? "amazon" : "noon";
+				const sizes = entry[channel]?.sizes;
+				if (!sizes) return;
+				board.querySelectorAll<HTMLElement>(".buyunit__cell").forEach((cell) => {
+					const state = sizes[cell.dataset.size ?? ""];
+					if (!state) return;
+					cell.dataset.state = state === "in_stock" ? "in" : state === "low_stock" ? "low" : "out";
 				});
-		}
+				labelFor(board);
+			});
+
+			const price = entry.price ?? entry.noon?.price ?? entry.amazon?.price;
+			if (priceEl && typeof price === "number") {
+				const formatted = new Intl.NumberFormat(isAr ? "ar-EG" : "en-EG").format(price);
+				priceEl.textContent = isAr ? `${formatted} ج.م` : `EGP ${formatted}`;
+			}
+		};
+
+		(async () => {
+			for (const url of sources) {
+				try {
+					const response = await fetch(url, { cache: "no-cache" });
+					if (!response.ok) continue;
+					applyLive(await response.json());
+					return;
+				} catch {
+					/* try the next source */
+				}
+			}
+		})();
 	}
 </script>

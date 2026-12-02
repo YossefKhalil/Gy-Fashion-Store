@@ -211,6 +211,18 @@ Supersedes the `.size-board` capsule from §7-2/§7-5. The old separate pill row
 
 ---
 
+### 7E. Live stock + price from noon (read-only) — GitHub Action → JSON → browser fetch (2026-12-03)
+
+- **Direction reversed.** The storefront now reflects the **marketplaces** instead of pushing to them: live-ish stock and price are **read from noon** (read-only), no writes back, no admin. See [`LIVE-STOCK.md`](./LIVE-STOCK.md).
+- **Pipeline:** `scripts/noon-live-stock.mjs` (RS256 JWT → noon `/v1/stock-list` + `/pricing/v1/pricing/get`) writes `public/live-stock.json`; `.github/workflows/live-stock.yml` publishes it to the **`data`** branch every 6h (and on demand); the product page fetches it in the browser and updates the **price** and **size cells**. No secret reaches the browser — the JSON is only public price/availability. **No Cloudflare build** is triggered (data lives on its own branch).
+- **Single source for marketplace IDs:** `src/data/marketplace.json` (noon SKUs, Amazon ASINs, noon slug). `catalog.ts` builds the buy links from it and the script queries from it. Verified: dist URLs unchanged (`ZE19…`, `ZF79…`, `ZDAC…`, `Z772…`; `B0BP8FFY5Z`, `B0BPJKCCN8`, `B0BPJPKR2T`).
+- **Site change:** `ProductDetail.astro` — the old Supabase `public_channel_stock` fetch was replaced with the JSON fetch (sources: same-origin → GitHub raw → jsDelivr; catalogue defaults kept if all fail). Added `data-live-price` and `data-colour-id`.
+- **Secrets (GitHub → Settings → Secrets and variables → Actions):** `NOON_CREDENTIALS_JSON` (the service-account `.json`, pasted whole) + `NOON_WAREHOUSE_CODE`. The credential needs the **Stock (warehouse)** viewer scope; add **Pricing** for the price read.
+- **First run is a smoke test:** the script prints the raw noon responses so the exact payload shape (per-size vs per-colour stock) can be confirmed before the mapping is finalised.
+- **Amazon not wired:** no read-only tier exists (read needs the same Developer Profile approval as write). Amazon buy button links out; Amazon size tray stays static. Any future Amazon source fills `products[<id>].amazon.sizes` in the same JSON.
+
+---
+
 ### 7D. Admin deferred → "coming soon"; issue opened (2026-12-03)
 
 - **Admin `/admin` replaced** with a professional **"coming soon" placeholder** (`src/pages/admin/index.astro`): brand-coded card, logo, `قريبًا / Coming soon` pill, an AR⇄EN toggle (localStorage `gy-admin-lang`), links to noon Seller Lab + Amazon Seller Central, and back to the store. `noindex`, does not touch Supabase.

@@ -1,3 +1,5 @@
+import marketplace from "./marketplace.json";
+
 export type Lang = "ar" | "en";
 
 // Digits only (no "+"), e.g. "201223755058". Configured via PUBLIC_WHATSAPP_NUMBER
@@ -42,6 +44,15 @@ export const product = {
 	price: 500,
 } as const;
 
+// Marketplace links, built from src/data/marketplace.json so the SKUs/ASINs
+// live in one place (the live-stock script reads the same file).
+const noonSkus = marketplace.noon.skus as Record<ColorId, string>;
+const amazonAsins = marketplace.amazon.asins as Record<string, string | undefined>;
+const noonUrl = (id: ColorId) =>
+	`https://www.noon.com/egypt-en/${marketplace.noon.slug}/${noonSkus[id]}/p/`;
+const amazonUrl = (id: ColorId) =>
+	amazonAsins[id] ? `https://www.amazon.eg/-/en/dp/${amazonAsins[id]}/` : undefined;
+
 export const colorways: Colorway[] = [
 	{
 		id: "orange",
@@ -52,8 +63,8 @@ export const colorways: Colorway[] = [
 		image: "/products/puffer-orange.webp",
 		alt: { ar: "جاكيت أطفالي شتوي باللون البرتقالي", en: "Kids' winter jacket in orange" },
 		price: 500,
-		amazonUrl: "https://www.amazon.eg/-/en/dp/B0BP8FFY5Z/",
-		noonUrl: "https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/ZE19A32E179C3F92B2891Z/p/",
+		amazonUrl: amazonUrl("orange"),
+		noonUrl: noonUrl("orange"),
 	},
 	{
 		id: "red",
@@ -64,8 +75,8 @@ export const colorways: Colorway[] = [
 		image: "/products/puffer-red.webp",
 		alt: { ar: "جاكيت أطفالي شتوي باللون الأحمر", en: "Kids' winter jacket in red" },
 		price: 500,
-		amazonUrl: "https://www.amazon.eg/-/en/dp/B0BPJKCCN8/",
-		noonUrl: "https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/ZF797474323DC1DD58E7EZ/p/",
+		amazonUrl: amazonUrl("red"),
+		noonUrl: noonUrl("red"),
 	},
 	{
 		id: "pink",
@@ -76,7 +87,7 @@ export const colorways: Colorway[] = [
 		image: "/products/puffer-pink.webp",
 		alt: { ar: "جاكيت أطفالي شتوي باللون الوردي", en: "Kids' winter jacket in pink" },
 		price: 500,
-		noonUrl: "https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/ZDAC5E1A01F82F0C0202BZ/p/",
+		noonUrl: noonUrl("pink"),
 	},
 	{
 		id: "navy",
@@ -87,8 +98,8 @@ export const colorways: Colorway[] = [
 		image: "/products/puffer-navy.webp",
 		alt: { ar: "جاكيت أطفالي شتوي باللون الكحلي", en: "Kids' winter jacket in navy" },
 		price: 500,
-		amazonUrl: "https://www.amazon.eg/-/en/dp/B0BPJPKR2T/",
-		noonUrl: "https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/Z7720AE02392048BCA2BDZ/p/",
+		amazonUrl: amazonUrl("navy"),
+		noonUrl: noonUrl("navy"),
 	},
 	{
 		id: "navy-red",
@@ -103,8 +114,8 @@ export const colorways: Colorway[] = [
 			en: "Kids' winter jacket in navy with red lining",
 		},
 		price: 500,
-		amazonUrl: "https://www.amazon.eg/-/en/dp/B0BPJPKR2T/",
-		noonUrl: "https://www.noon.com/egypt-en/children-s-jacket-with-a-hood/Z7720AE02392048BCA2BDZ/p/",
+		amazonUrl: amazonUrl("navy-red"),
+		noonUrl: noonUrl("navy-red"),
 	},
 ];
 

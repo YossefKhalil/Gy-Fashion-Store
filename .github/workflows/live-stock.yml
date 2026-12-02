@@ -1,0 +1,69 @@
+name: live-stock
+
+# Reads live noon stock + price (read-only) and publishes a small public JSON to
+# the `data` branch. The storefront fetches it in the browser. No Cloudflare
+# build is triggered by this — the JSON lives on its own branch.
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-stock
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Fetch noon stock + price
+        env:
+          NOON_CREDENTIALS_JSON: ${{ secrets.NOON_CREDENTIALS_JSON }}
+          NOON_WAREHOUSE_CODE: ${{ secrets.NOON_WAREHOUSE_CODE }}
+        run: node scripts/noon-live-stock.mjs
+
+      - name: Publish to data branch
+        run: |
+          set -euo pipefail
+          if [ ! -f public/live-stock.json ]; then
+            echo "No live-stock.json produced (secrets missing?). Nothing to publish."
+            exit 0
+          fi
+          cp public/live-stock.json "$RUNNER_TEMP/live-stock.json"
+
+          git config user.name "gy-live-stock"
+          git config user.email "gy-live-stock@users.noreply.github.com"
+
+          git fetch origin data --depth=1 || true
+          if git rev-parse --verify --quiet origin/data >/dev/null; then
+            git checkout -B data origin/data
+          else
+            git checkout --orphan data
+          fi
+          git rm -rf . >/dev/null 2>&1 || true
+          cp "$RUNNER_TEMP/live-stock.json" live-stock.json
+          git add live-stock.json
+
+          if git diff --cached --quiet; then
+            echo "No change since the last run; nothing to publish."
+            exit 0
+          fi
+          git commit -m "live-stock: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          git push --force origin data
+
+      - name: Summary
+        run: echo "### live-stock published to the \`data\` branch" >> "$GITHUB_STEP_SUMMARY"
