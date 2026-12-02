@@ -2,10 +2,12 @@
 /**
  * Build public/live-stock.json from read-only sources:
  *
- *   noon    Partner API — GetStock (/v1/stock-list) + GetPricing
- *           (/pricing/v1/pricing/get).                needs NOON_CREDENTIALS_JSON + NOON_WAREHOUSE_CODE
+ *   noon    Partner API — Catalog Offer read:
+ *           GET /offer/v1/product/{partner_sku}  → price + active_net_stock + live_status
+ *           (works with the "catalog viewer" scope; no Pricing / warehouse scope needed)
+ *                                                        needs NOON_CREDENTIALS_JSON
  *   amazon  Apify actor `saswave/amazon-product-scraper` (search-free, per-ASIN).
- *                                                          needs APIFY_TOKEN
+ *                                                        needs APIFY_TOKEN
  *
  * Each source is independent: if one fails or its secret is missing, the other
  * still publishes, and the previous `live-stock.json` is used as a base so a
@@ -14,7 +16,7 @@
  * Output: public/live-stock.json  (published to the `data` branch by CI)
  *
  * The first run is a smoke test: raw responses are printed so the payload shape
- * (per-size vs per-colour stock) can be confirmed.
+ * can be confirmed.
  */
 
 import { createSign } from "node:crypto";
@@ -23,6 +25,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const NOON_BASE = "https://noon-api-gateway.noon.partners";
 const UA = "GYFashionSync/1.0";
 const SIZES = ["1", "2", "3", "4"];
+const COUNTRY = "eg";
 const PREVIOUS_URL =
   "https://raw.githubusercontent.com/YossefKhalil/Gy-Fashion-Store/data/live-stock.json";
 
@@ -36,7 +39,7 @@ const num = (v) => {
 const marketplace = JSON.parse(readText("src/data/marketplace.json"));
 
 // ---------------------------------------------------------------------------
-// noon (read-only)
+// noon (read-only) — Catalog Offer read
 // ---------------------------------------------------------------------------
 
 const noonSkusFor = (id) => {
@@ -94,13 +97,28 @@ async function noonPost(cookie, path, body) {
   return JSON.parse(text);
 }
 
-const itemsOf = (res) => (Array.isArray(res) ? res : Array.isArray(res?.items) ? res.items : []);
+async function noonGet(cookie, path) {
+  const res = await fetch(`${NOON_BASE}${path}`, {
+    headers: { "User-Agent": UA, Accept: "application/json", Cookie: cookie },
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`noon ${path} ${res.status}: ${text}`);
+  return JSON.parse(text);
+}
+
+/** Prefer the noon Egypt offer, else the first Egypt offer. */
+const pickEgOffer = (offer) => {
+  const offers = Array.isArray(offer?.offers) ? offer.offers : [];
+  const eg = offers.filter((o) => String(o.country_code ?? "").toLowerCase() === COUNTRY);
+  if (!eg.length) return null;
+  return eg.find((o) => String(o.business_model ?? "").toLowerCase() === "noon") ?? eg[0];
+};
+
 const statusFor = (qty) => (qty == null ? null : qty <= 0 ? "sold_out" : qty === 1 ? "low_stock" : "in_stock");
 
-/** @returns {Record<string, { price: number|null, noon: { sizes: Record<string,string> } }>|null} */
+/** @returns {Record<string, { noon: { price: number|null, sizes: Record<string,string> } }>|null} */
 async function fetchNoon() {
   const rawCreds = (process.env.NOON_CREDENTIALS_JSON || "").trim();
-  const warehouse = (process.env.NOON_WAREHOUSE_CODE || "").trim();
   if (!rawCreds) {
     console.log("[noon][skip] NOON_CREDENTIALS_JSON not set.");
     return null;
@@ -108,76 +126,45 @@ async function fetchNoon() {
   try {
     const cookie = await noonLogin(parseNoonCreds(rawCreds));
 
-    // Discovery: list warehouses so the FBPI warehouse code can be read from the log.
+    // Diagnostic only (best-effort): not required for price/stock.
     try {
-      const wh = await noonPost(cookie, "/v1/warehouses/list", {});
-      console.log("[noon] /v1/warehouses/list:\n" + JSON.stringify(wh, null, 2));
+      const wh = await noonPost(cookie, "/warehouse-platform/v1/warehouses/list", {});
+      console.log("[noon] /warehouse-platform/v1/warehouses/list:\n" + JSON.stringify(wh, null, 2));
     } catch (error) {
       console.warn("[noon] warehouse list failed: " + error.message);
     }
 
-    if (!warehouse) {
-      console.log(
-        "[noon][skip] NOON_WAREHOUSE_CODE not set — read the code from the warehouse list above, add it as a secret, and re-run.",
-      );
-      return null;
-    }
-
     const ids = Object.keys(marketplace.noon.skus);
     const skus = [...new Set(ids.flatMap((id) => Object.values(noonSkusFor(id))))];
-    console.log(`[noon] logged in. Querying ${skus.length} SKU(s) at ${warehouse}.`);
+    console.log(`[noon] logged in. Reading offers for ${skus.length} SKU(s).`);
 
-    const stockRaw = await noonPost(cookie, "/v1/stock-list", {
-      items: skus.map((partner_sku) => ({ warehouse_code: warehouse, partner_sku })),
-    });
-    console.log("[noon] /v1/stock-list:\n" + JSON.stringify(stockRaw, null, 2));
-
-    let priceRaw = null;
-    try {
-      priceRaw = await noonPost(cookie, "/pricing/v1/pricing/get", {
-        items: skus.map((partner_sku) => ({ partner_sku, country_code: "eg" })),
-      });
-      console.log("[noon] /pricing/v1/pricing/get:\n" + JSON.stringify(priceRaw, null, 2));
-    } catch (error) {
-      console.warn("[noon] price read failed (Pricing scope?): " + error.message);
-    }
-
-    const stockBySku = new Map();
-    for (const it of itemsOf(stockRaw)) {
-      const sku = it.partner_sku ?? it.sku;
-      const qty = num(it.qty ?? it.quantity ?? it.available_qty ?? it.available ?? it.stock);
-      if (sku) stockBySku.set(sku, qty);
-    }
-    const priceBySku = new Map();
-    for (const it of itemsOf(priceRaw)) {
-      const sku = it.partner_sku ?? it.sku;
-      const price = num(it.price);
-      if (sku && price != null) priceBySku.set(sku, price);
+    const offerBySku = new Map();
+    for (const sku of skus) {
+      try {
+        const offer = await noonGet(cookie, `/offer/v1/product/${encodeURIComponent(sku)}`);
+        console.log(`[noon] /offer/v1/product/${sku}:\n` + JSON.stringify(offer, null, 2));
+        offerBySku.set(sku, offer);
+      } catch (error) {
+        console.warn(`[noon] offer read failed for ${sku}: ${error.message}`);
+      }
     }
 
     const out = {};
     for (const id of ids) {
-      const mapping = noonSkusFor(id);
       const sizes = {};
       let price = null;
-      if (mapping.all) {
-        const status = statusFor(stockBySku.get(mapping.all));
-        if (status) for (const s of SIZES) sizes[s] = status;
-        price = priceBySku.get(mapping.all) ?? null;
-      } else {
-        for (const [size, sku] of Object.entries(mapping)) {
-          const status = statusFor(stockBySku.get(sku));
-          if (status) sizes[size] = status;
-        }
-        for (const sku of Object.values(mapping)) {
-          const p = priceBySku.get(sku);
-          if (p != null) {
-            price = p;
-            break;
-          }
-        }
+      let qty = null;
+      for (const sku of Object.values(noonSkusFor(id))) {
+        const offer = pickEgOffer(offerBySku.get(sku));
+        if (!offer) continue;
+        if (price == null && offer.price?.amount != null) price = Number(offer.price.amount);
+        const net = Number(offer.active_net_stock ?? 0);
+        const live = offer.live_status !== false && offer.is_active !== false;
+        qty = live ? net : 0;
       }
-      out[id] = { price, noon: { sizes } };
+      const status = statusFor(qty);
+      if (status) for (const s of SIZES) sizes[s] = status;
+      out[id] = { noon: { price, sizes } };
     }
     console.log("[noon] ok.");
     return out;
@@ -191,7 +178,7 @@ async function fetchNoon() {
 // Amazon (Apify — read-only)
 // ---------------------------------------------------------------------------
 
-const pick = (item) => ({
+const pickAmazon = (item) => ({
   asin: item?.asin,
   price: item?.price,
   currency: item?.currency,
@@ -221,7 +208,7 @@ async function fetchAmazon() {
     if (!res.ok) throw new Error(`Apify ${res.status}: ${text.slice(0, 500)}`);
     const items = JSON.parse(text);
     if (!Array.isArray(items)) throw new Error(`Apify: expected an array, got ${text.slice(0, 300)}`);
-    console.log(`[amazon] ${items.length} item(s):\n` + JSON.stringify(items.map(pick), null, 2));
+    console.log(`[amazon] ${items.length} item(s):\n` + JSON.stringify(items.map(pickAmazon), null, 2));
 
     const byAsin = new Map();
     for (const it of items) if (it?.asin) byAsin.set(String(it.asin).toUpperCase(), it);
