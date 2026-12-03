@@ -211,6 +211,18 @@ Supersedes the `.size-board` capsule from §7-2/§7-5. The old separate pill row
 
 ---
 
+### 7F. Stock/price automation DISABLED (2026-12-03) — manual for now
+
+- **Decision:** the read-only stock/price automation is **dropped for now**; stock and price are maintained **manually** on noon/Amazon and not auto-reflected on the site.
+- **Workflow disabled:** `live-stock` is **`disabled_manually`** (`gh workflow disable live-stock.yml`) — no cron runs. Re-enable with `gh workflow enable live-stock.yml`.
+- **Site reverted to static:** `ProductDetail.astro` no longer fetches `live-stock.json`; the tray and price come from the catalogue (`product.price`; cells default to `in`).
+- **`data` branch deleted.**
+- **Why (probe findings):** Amazon via Apify (`saswave/amazon-product-scraper`) returned **product-level only** (`size: null`, identical `availability`, incomplete child ASINs) → **cannot do per-size**. Per-size Amazon needs **SP-API** (Developer Profile). noon's Catalog Offer API rejected our codes (`Invalid partner SKU`) because `ZE19…` are noon *product* codes, not *seller* SKUs; per-size noon is possible once the real seller SKUs are known.
+- **To re-enable later:** add seller SKUs to `src/data/marketplace.json`, re-add secrets (`NOON_CREDENTIALS_JSON`, `APIFY_TOKEN`), `gh workflow enable live-stock.yml`, run once. See [`LIVE-STOCK.md`](./LIVE-STOCK.md).
+- **Secrets:** the user is removing `NOON_CREDENTIALS_JSON` and `APIFY_TOKEN` from GitHub. The pipeline code stays in the repo (`scripts/live-stock.mjs`, `.github/workflows/live-stock.yml`, `LIVE-STOCK.md`) for later.
+
+---
+
 ### 7E. Live stock + price from noon (read-only) — GitHub Action → JSON → browser fetch (2026-12-03)
 
 - **Direction reversed.** The storefront now reflects the **marketplaces** instead of pushing to them: live-ish stock and price are **read from noon** (read-only), no writes back, no admin. See [`LIVE-STOCK.md`](./LIVE-STOCK.md).

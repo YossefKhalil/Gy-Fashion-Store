@@ -195,61 +195,7 @@ const channels = [
 
 		boards.forEach(labelFor);
 
-		// Live stock + price come from a public JSON produced by a scheduled
-		// GitHub Action (scripts/live-stock.mjs) and published to the
-		// `data` branch. No secret reaches the browser; the JSON carries only
-		// public price/availability. If it is missing, catalogue defaults stay.
-		const colourId = boards[0].dataset.colourId ?? "";
-		const isAr = document.documentElement.lang !== "en";
-		const priceEl = document.querySelector<HTMLElement>("[data-live-price]");
-
-		const sources = [
-			"/live-stock.json",
-			"https://raw.githubusercontent.com/YossefKhalil/Gy-Fashion-Store/data/live-stock.json",
-			"https://cdn.jsdelivr.net/gh/YossefKhalil/Gy-Fashion-Store@data/live-stock.json",
-		];
-
-		type LiveSizes = Record<string, string>;
-		type LiveEntry = {
-			price?: number | null;
-			noon?: { sizes?: LiveSizes };
-			amazon?: { sizes?: LiveSizes };
-		};
-
-		const applyLive = (data: { products?: Record<string, LiveEntry> }) => {
-			const entry = data?.products?.[colourId];
-			if (!entry) return;
-
-			boards.forEach((board) => {
-				const channel = board.dataset.stockPanel === "amazon" ? "amazon" : "noon";
-				const sizes = entry[channel]?.sizes;
-				if (!sizes) return;
-				board.querySelectorAll<HTMLElement>(".buyunit__cell").forEach((cell) => {
-					const state = sizes[cell.dataset.size ?? ""];
-					if (!state) return;
-					cell.dataset.state = state === "in_stock" ? "in" : state === "low_stock" ? "low" : "out";
-				});
-				labelFor(board);
-			});
-
-			const price = entry.price ?? entry.noon?.price ?? entry.amazon?.price;
-			if (priceEl && typeof price === "number") {
-				const formatted = new Intl.NumberFormat(isAr ? "ar-EG" : "en-EG").format(price);
-				priceEl.textContent = isAr ? `${formatted} ج.م` : `EGP ${formatted}`;
-			}
-		};
-
-		(async () => {
-			for (const url of sources) {
-				try {
-					const response = await fetch(url, { cache: "no-cache" });
-					if (!response.ok) continue;
-					applyLive(await response.json());
-					return;
-				} catch {
-					/* try the next source */
-				}
-			}
-		})();
+		// Live stock/price automation is disabled for now; the tray and price come
+		// from the static catalogue. See SESSION-STATUS 7F to re-enable.
 	}
 </script>
