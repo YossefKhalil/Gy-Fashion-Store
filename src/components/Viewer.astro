@@ -5,6 +5,7 @@ import {
 	sizes,
 	imageDims,
 	getCopy,
+	site,
 	whatsappHref,
 	formatPrice,
 	type Lang,
@@ -41,7 +42,7 @@ const first = colorways[defaultIndex];
 		<nav class="bar__nav" aria-label={lang === "ar" ? "التنقل" : "Navigation"}>
 			<a href="#shop">{t.nav.piece}</a>
 			<a href="#sizes">{t.nav.archive}</a>
-			<a href="#subscribe">{t.nav.sizes}</a>
+			{site.features.offers && <a href="#subscribe">{t.nav.sizes}</a>}
 			<a href="#footer">{t.nav.stockists}</a>
 		</nav>
 		<a class="lang" href={t.langHref} hreflang={lang === "ar" ? "en" : "ar"}>{t.langLabel}</a>

@@ -4,12 +4,12 @@ import Viewer from "../components/Viewer.astro";
 import Shop from "../components/Shop.astro";
 import Subscribe from "../components/Subscribe.astro";
 import SiteFooter from "../components/SiteFooter.astro";
-import { copy } from "../data/catalog";
+import { copy, site } from "../data/catalog";
 ---
 
 <BaseLayout lang="ar" title={copy.ar.meta.title} description={copy.ar.meta.description} altHref="/en/">
 	<Viewer lang="ar" />
 	<Shop lang="ar" />
-	<Subscribe lang="ar" />
+	{site.features.offers && <Subscribe lang="ar" />}
 	<SiteFooter lang="ar" />
 </BaseLayout>

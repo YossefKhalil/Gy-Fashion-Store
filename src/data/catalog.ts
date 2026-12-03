@@ -16,6 +16,12 @@ export const site = {
 		amazon: "https://www.amazon.eg/s?i=merchant-items&me=AOCZPPPPEXZY4&language=en",
 		noon: "https://www.noon.com/egypt-en/p-67451/",
 	},
+	features: {
+		// Temporarily hide the 10%-off first-order promo: the Subscribe section,
+		// its "العروض / Offers" nav link and its footer link. Nothing is deleted —
+		// flip this to `true` to bring the whole promo back.
+		offers: false,
+	},
 } as const;
 
 export type ColorId = "orange" | "red" | "pink" | "navy" | "navy-red";
