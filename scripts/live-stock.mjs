@@ -178,13 +178,30 @@ async function fetchNoon() {
 // Amazon (Apify — read-only)
 // ---------------------------------------------------------------------------
 
-const pickAmazon = (item) => ({
-  asin: item?.asin,
-  price: item?.price,
-  currency: item?.currency,
-  availability: item?.availability,
-  availability_text: item?.availability_text,
+const summarizeAmazon = (it) => ({
+  asin: it?.asin,
+  title: it?.title,
+  price: it?.price,
+  currency: it?.currency,
+  availability: it?.availability,
+  availability_text: it?.availability_text,
+  size: it?.categories?.size ?? it?.categories?.Size ?? null,
+  variantAsins: it?.variantAsins,
 });
+
+async function amazonRun(token, domain, asins) {
+  const url = `https://api.apify.com/v2/acts/saswave~amazon-product-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(token)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amazon_domain: domain, asins }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Apify ${res.status}: ${text.slice(0, 500)}`);
+  const items = JSON.parse(text);
+  if (!Array.isArray(items)) throw new Error(`Apify: expected an array, got ${text.slice(0, 300)}`);
+  return items;
+}
 
 /** @returns {Record<string, { amazon: { price: number|null, sizes: Record<string,string> } }>|null} */
 async function fetchAmazon() {
@@ -194,24 +211,25 @@ async function fetchAmazon() {
     return null;
   }
   const domain = marketplace.amazon.domain ?? "www.amazon.eg";
-  const asins = [...new Set(Object.values(marketplace.amazon.asins))];
-  if (!asins.length) return null;
+  const parentAsins = [...new Set(Object.values(marketplace.amazon.asins))];
+  if (!parentAsins.length) return null;
 
   try {
-    const url = `https://api.apify.com/v2/acts/saswave~amazon-product-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(token)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amazon_domain: domain, asins }),
-    });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`Apify ${res.status}: ${text.slice(0, 500)}`);
-    const items = JSON.parse(text);
-    if (!Array.isArray(items)) throw new Error(`Apify: expected an array, got ${text.slice(0, 300)}`);
-    console.log(`[amazon] ${items.length} item(s):\n` + JSON.stringify(items.map(pickAmazon), null, 2));
+    const parents = await amazonRun(token, domain, parentAsins);
+    console.log(`[amazon] parent items (${parents.length}):\n` + JSON.stringify(parents.map(summarizeAmazon), null, 2));
+
+    const childAsins = [
+      ...new Set(parents.flatMap((it) => (Array.isArray(it?.variantAsins) ? it.variantAsins : []))),
+    ].filter((a) => a && !parentAsins.includes(a));
+    if (childAsins.length) {
+      const children = await amazonRun(token, domain, childAsins);
+      console.log(`[amazon] child items (${children.length}):\n` + JSON.stringify(children.map(summarizeAmazon), null, 2));
+    } else {
+      console.log("[amazon] actor surfaced no variantAsins; per-size not available this way.");
+    }
 
     const byAsin = new Map();
-    for (const it of items) if (it?.asin) byAsin.set(String(it.asin).toUpperCase(), it);
+    for (const it of parents) if (it?.asin) byAsin.set(String(it.asin).toUpperCase(), it);
 
     const out = {};
     for (const id of Object.keys(marketplace.amazon.asins)) {
