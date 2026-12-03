@@ -216,6 +216,13 @@ Supersedes the `.size-board` capsule from §7-2/§7-5. The old separate pill row
 - **Decision:** the read-only stock/price automation is **dropped for now**; stock and price are maintained **manually** on noon/Amazon and not auto-reflected on the site.
 - **Workflow disabled:** `live-stock` is **`disabled_manually`** (`gh workflow disable live-stock.yml`) — no cron runs. Re-enable with `gh workflow enable live-stock.yml`.
 - **Site reverted to static:** `ProductDetail.astro` no longer fetches `live-stock.json`; the tray and price come from the catalogue (`product.price`; cells default to `in`).
+- **Manual sync done (2026-12-03), snapshot:** read the live listings and set per-size stock in `catalog.ts` (`Colorway.stock`). Amazon shows **per-size** stock on each product's size twister (nothing left over 4 units); noon only shows **listing-level** stock, so every noon size carries the same `low`. Amazon sizes map 2/3→size 2, 3/4→size 3, 4/5→size 4; there is **no 1/2** Amazon size. Per colour (Amazon / noon):
+  - orange `B0BP8FFY5Z` — 2,3,4 low (4 has 2 left); noon 1 left
+  - red `B0BPJKCCN8` — 2,3,4 low (2 has 2 left); noon 1 left
+  - pink `B0CR826QL9` (fur-lined) — 2,3 low, 1 & 4 out; noon 1 left ← **pink now has an Amazon ASIN**
+  - navy `B0BPJPKR2T` — 2 low (1 left), 3 low (4 left), 1 & 4 out; noon 2 left
+- **Photos:** added 3 marketplace photos per colour in `public/products/gallery/<colour>-{1,2,3}.jpg`, wired via `Colorway.photos` into a thumbnail strip on the product page (`ProductDetail.astro` + `.product__gallery/.product__thumbs` in `global.css`); clicking swaps the main image. Grid now uses `minmax(0,1fr)` so the thumbs cannot widen the page.
+- **Description:** product page copy now matches the listings (fur-trimmed hood, mohair lining, front zip, two zipped pockets).
 - **`data` branch deleted.**
 - **Why (probe findings):** Amazon via Apify (`saswave/amazon-product-scraper`) returned **product-level only** (`size: null`, identical `availability`, incomplete child ASINs) → **cannot do per-size**. Per-size Amazon needs **SP-API** (Developer Profile). noon's Catalog Offer API rejected our codes (`Invalid partner SKU`) because `ZE19…` are noon *product* codes, not *seller* SKUs; per-size noon is possible once the real seller SKUs are known.
 - **To re-enable later:** add seller SKUs to `src/data/marketplace.json`, re-add secrets (`NOON_CREDENTIALS_JSON`, `APIFY_TOKEN`), `gh workflow enable live-stock.yml`, run once. See [`LIVE-STOCK.md`](./LIVE-STOCK.md).

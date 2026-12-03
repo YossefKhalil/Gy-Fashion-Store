@@ -26,6 +26,9 @@ export const site = {
 
 export type ColorId = "orange" | "red" | "pink" | "navy" | "navy-red";
 
+/** A size cell's state: in stock, nearly gone, or not available. */
+export type StockState = "in" | "low" | "out";
+
 export type Colorway = {
 	/** Machine id, also used for the swatch. */
 	id: ColorId;
@@ -42,6 +45,17 @@ export type Colorway = {
 	price: number;
 	amazonUrl?: string;
 	noonUrl?: string;
+	/**
+	 * Manual per-size stock snapshot, read from each marketplace on 2026-12-03.
+	 * Amazon reports per size; noon only reports listing-level stock, so every
+	 * size carries the same state there. Keys are the size labels ("1".."4").
+	 */
+	stock?: {
+		amazon?: Partial<Record<string, StockState>>;
+		noon?: Partial<Record<string, StockState>>;
+	};
+	/** Extra marketplace photos, shown as a gallery under the main cutout. */
+	photos?: string[];
 };
 
 export const product = {
@@ -73,6 +87,16 @@ export const colorways: Colorway[] = [
 		price: 500,
 		amazonUrl: amazonUrl("orange"),
 		noonUrl: noonUrl("orange"),
+		// Amazon: 2/3 & 3/4 = 1 left, 4/5 = 2 left, no 1/2. noon: listing 1 left.
+		stock: {
+			amazon: { "1": "out", "2": "low", "3": "low", "4": "low" },
+			noon: { "1": "low", "2": "low", "3": "low", "4": "low" },
+		},
+		photos: [
+			"/products/gallery/orange-1.jpg",
+			"/products/gallery/orange-2.jpg",
+			"/products/gallery/orange-3.jpg",
+		],
 	},
 	{
 		id: "red",
@@ -85,6 +109,16 @@ export const colorways: Colorway[] = [
 		price: 500,
 		amazonUrl: amazonUrl("red"),
 		noonUrl: noonUrl("red"),
+		// Amazon: 2/3 = 2 left, 3/4 & 4/5 = 1 left, no 1/2. noon: listing 1 left.
+		stock: {
+			amazon: { "1": "out", "2": "low", "3": "low", "4": "low" },
+			noon: { "1": "low", "2": "low", "3": "low", "4": "low" },
+		},
+		photos: [
+			"/products/gallery/red-1.jpg",
+			"/products/gallery/red-2.jpg",
+			"/products/gallery/red-3.jpg",
+		],
 	},
 	{
 		id: "pink",
@@ -95,7 +129,18 @@ export const colorways: Colorway[] = [
 		image: "/products/puffer-pink.webp",
 		alt: { ar: "جاكيت أطفالي شتوي باللون الوردي", en: "Kids' winter jacket in pink" },
 		price: 500,
+		amazonUrl: amazonUrl("pink"),
 		noonUrl: noonUrl("pink"),
+		// Amazon (fur-lined): 2/3 & 3/4 = 1 left, no 1/2 or 4/5. noon: listing 1 left.
+		stock: {
+			amazon: { "1": "out", "2": "low", "3": "low", "4": "out" },
+			noon: { "1": "low", "2": "low", "3": "low", "4": "low" },
+		},
+		photos: [
+			"/products/gallery/pink-1.jpg",
+			"/products/gallery/pink-2.jpg",
+			"/products/gallery/pink-3.jpg",
+		],
 	},
 	{
 		id: "navy",
@@ -108,6 +153,16 @@ export const colorways: Colorway[] = [
 		price: 500,
 		amazonUrl: amazonUrl("navy"),
 		noonUrl: noonUrl("navy"),
+		// Amazon: 2/3 = 1 left, 3/4 = 4 left, no 1/2 or 4/5. noon: listing 2 left.
+		stock: {
+			amazon: { "1": "out", "2": "low", "3": "low", "4": "out" },
+			noon: { "1": "low", "2": "low", "3": "low", "4": "low" },
+		},
+		photos: [
+			"/products/gallery/navy-1.jpg",
+			"/products/gallery/navy-2.jpg",
+			"/products/gallery/navy-3.jpg",
+		],
 	},
 	{
 		id: "navy-red",
@@ -235,8 +290,9 @@ export const copy = {
 		},
 		productPage: {
 			back: "كل الألوان",
-			description: "جاكيت أطفالي شتوي بغطاء رأس وبطانة وسحّاب أمامي، بأربعة ألوان وخمسة خيارات ومقاسات من ١ إلى ٤.",
+			description: "جاكيت أطفالي شتوي بغطاء رأس مبطّن بالفرو، وبطانة موهير دافئة، وسحّاب أمامي، وجيبان بسوستة، بأربعة ألوان وخمسة خيارات ومقاسات من ١ إلى ٤.",
 			colour: "اللون",
+			gallery: "صور المنتج",
 			details: "التفاصيل",
 			amazon: "اشتري من أمازون",
 			noon: "اشتري من نون",
@@ -336,8 +392,9 @@ export const copy = {
 		},
 		productPage: {
 			back: "All colours",
-			description: "A hooded kids' winter jacket with a front zip and lining, in four colours and five options, sizes 1–4.",
+			description: "A hooded kids' winter jacket with a fur-trimmed hood, warm mohair lining, front zip and two zipped pockets, in four colours and five options, sizes 1–4.",
 			colour: "Colour",
+			gallery: "Product photos",
 			details: "Details",
 			amazon: "Buy on Amazon",
 			noon: "Buy on noon",
